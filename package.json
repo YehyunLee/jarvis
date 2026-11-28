@@ -1,0 +1,10 @@
+{
+  "name": "jarvis",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix app/frontend run dev",
+    "dev:client": "npm --prefix app/frontend run dev:client",
+    "dev:server": "npm --prefix app/backend run dev",
+    "build": "npm --prefix app/frontend run build"
+  }
+}

@@ -1,0 +1,103 @@
+.status-orb-tray {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  border-radius: 28px;
+  background: rgba(8, 10, 20, 0.82);
+  border: 1px solid rgba(0, 255, 234, 0.35);
+  box-shadow: 0 0 24px rgba(0, 255, 234, 0.2);
+  backdrop-filter: blur(10px);
+  pointer-events: auto;
+  font-family: "Space Mono", monospace;
+
+  &.connected {
+    border-color: rgba(0, 255, 234, 0.7);
+  }
+}
+
+.status-orb-mic {
+  width: 44px;
+  height: 44px;
+  border-radius: 16px;
+  border: 1px solid rgba(0, 255, 234, 0.35);
+  background: #1a1a28;
+  color: #00ffea;
+  font-family: "Material Symbols Outlined", sans-serif;
+  font-size: 22px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &.muted {
+    color: #ff6b6b;
+    border-color: rgba(255, 107, 107, 0.45);
+  }
+}
+
+.status-orb-connect {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: calc(var(--jarvis-orb-volume, 4px) * -1);
+    border-radius: 50%;
+    background: rgba(0, 255, 234, 0.22);
+    opacity: 0.55;
+    transition: inset 0.05s linear;
+    z-index: 0;
+  }
+
+  &.connected .status-orb-core {
+    background: radial-gradient(circle at 35% 30%, #7dfff5, #00ffea 45%, #008f88 100%);
+    box-shadow: 0 0 18px #00ffea, 0 0 36px rgba(0, 255, 234, 0.45);
+  }
+
+  &:not(.connected) .status-orb-core {
+    background: radial-gradient(circle at 35% 30%, #666, #333 70%);
+    box-shadow: 0 0 8px rgba(255, 255, 255, 0.15);
+    animation: orb-breathe 1.6s ease-in-out infinite;
+  }
+}
+
+.status-orb-core {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  z-index: 1;
+}
+
+.status-orb-pulse-wrap {
+  position: absolute;
+  right: -6px;
+  bottom: -4px;
+  transform: scale(0.7);
+  z-index: 2;
+}
+
+.status-orb-label {
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  color: #00ffea;
+  min-width: 2.5rem;
+}
+
+@keyframes orb-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}

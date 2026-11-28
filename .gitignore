@@ -1,1 +1,9 @@
 jarvis/.env
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+.env
+.env.*
+app/backend/data/
+.DS_Store
