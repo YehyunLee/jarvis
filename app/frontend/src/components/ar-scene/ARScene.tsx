@@ -389,10 +389,12 @@ export interface JarvisSceneAPI {
   }) => { id: string };
   listWindows: () => string[];
   getViewMode: () => JarvisViewMode;
+  setAimVisible: (visible: boolean) => { visible: boolean };
 }
 
 export interface ARSceneHandles {
   createHTMLWindow: (htmlContent: string, options?: any) => Promise<void>;
+  setAimVisible: (visible: boolean) => void;
 }
 
 interface ARSceneProps {
@@ -402,6 +404,8 @@ interface ARSceneProps {
   viewMode?: JarvisViewMode;
   /** Fired when webcam passthrough stream is ready (for floating minimap) */
   onCameraStream?: (stream: MediaStream | null) => void;
+  /** Show/hide the floating 3D aim ball */
+  aimVisible?: boolean;
 }
 const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
   const mountRef = useRef<HTMLDivElement>(null);
@@ -450,6 +454,7 @@ const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
   const overlayRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLDivElement>(null);
   const aimDotRef = useRef<THREE.Mesh | null>(null);
+  const aimVisibleRef = useRef(props.aimVisible !== false);
   const resizeStateRef = useRef<{
     active: boolean;
     win: InstanceType<typeof ARWindow> | null;
@@ -468,6 +473,17 @@ const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
       }
     }
   }, [props.viewMode]);
+
+  const applyAimVisibility = (visible: boolean) => {
+    aimVisibleRef.current = visible;
+    if (aimDotRef.current) aimDotRef.current.visible = visible;
+  };
+
+  useEffect(() => {
+    if (typeof props.aimVisible === "boolean") {
+      applyAimVisibility(props.aimVisible);
+    }
+  }, [props.aimVisible]);
 
   // WebXR hit-test and surface detection
   const hitTestSourceRef = useRef<any>(null);
@@ -1239,10 +1255,18 @@ const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
     showFirstWindowHint();
   };
 
+  const setAimVisible = (visible: boolean) => {
+    applyAimVisibility(visible);
+    return { visible };
+  };
+
   React.useImperativeHandle(ref, () => ({
     createHTMLWindow: async (htmlContent: string, options?: any) => {
       await createHTMLWindow(htmlContent, options);
       showFirstWindowHint();
+    },
+    setAimVisible: (visible: boolean) => {
+      applyAimVisibility(visible);
     },
   }));
 
@@ -1284,6 +1308,7 @@ const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
       spawnSphere,
       listWindows: () => windowsRef.current.map((w) => w.id),
       getViewMode: () => viewModeRef.current,
+      setAimVisible,
     };
 
     (window as any).createARHTMLWindow = createARHTMLWindow;
@@ -1523,6 +1548,7 @@ const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
         })
       );
       aim.add(halo);
+      aim.visible = aimVisibleRef.current;
       scene.add(aim);
       aimDotRef.current = aim;
     }
@@ -2126,7 +2152,7 @@ const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
       updateDrag();
 
       // Keep the floating aim ball in front of the camera
-      if (aimDotRef.current && camera) {
+      if (aimDotRef.current && camera && aimVisibleRef.current) {
         const camPos = new THREE.Vector3();
         const dir = new THREE.Vector3();
         camera.getWorldPosition(camPos);

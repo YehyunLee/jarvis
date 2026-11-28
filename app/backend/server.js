@@ -14,6 +14,7 @@ const WebSocket = require("ws");
 const http = require("http");
 const ToolQueue = require("./queue");
 const { WorldState } = require("./world-state");
+const { attachOpenAIVoiceProxy } = require("./voice-openai-proxy");
 
 const PORT = process.env.AGENT_PORT || 3001;
 
@@ -374,6 +375,34 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // ElevenLabs signed conversation URL (keeps API key off the browser WS URL)
+  if (req.method === "POST" && url.pathname === "/voice/elevenlabs/signed-url") {
+    const body = await readJsonBody(req);
+    const apiKey = (body.apiKey || "").trim();
+    const agentId = (body.agentId || "").trim();
+    if (!apiKey || !agentId) {
+      json(res, 400, { error: "apiKey and agentId required" });
+      return;
+    }
+    try {
+      const elRes = await fetch(
+        `https://api.elevenlabs.io/v1/convai/conversation/get-signed-url?agent_id=${encodeURIComponent(agentId)}`,
+        { headers: { "xi-api-key": apiKey } }
+      );
+      const data = await elRes.json().catch(() => ({}));
+      if (!elRes.ok) {
+        json(res, elRes.status, {
+          error: data.detail?.message || data.detail || data.error || "ElevenLabs signed-url failed",
+        });
+        return;
+      }
+      json(res, 200, { signed_url: data.signed_url });
+    } catch (err) {
+      json(res, 502, { error: err.message || "ElevenLabs unreachable" });
+    }
+    return;
+  }
+
   // Entity (agent) actuation — agent is a participant, not the state owner
   if (req.method === "POST" && url.pathname === "/tool") {
     const body = await readJsonBody(req);
@@ -426,7 +455,23 @@ const server = http.createServer(async (req, res) => {
   json(res, 404, { error: "not found" });
 });
 
-const wss = new WebSocket.Server({ server });
+const wss = new WebSocket.Server({ noServer: true });
+const wssOpenAI = new WebSocket.Server({ noServer: true });
+attachOpenAIVoiceProxy(wssOpenAI);
+
+server.on("upgrade", (req, socket, head) => {
+  const { pathname } = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+  if (pathname === "/voice/openai") {
+    wssOpenAI.handleUpgrade(req, socket, head, (ws) => {
+      wssOpenAI.emit("connection", ws, req);
+    });
+    return;
+  }
+  // World socket: /ws or bare upgrade
+  wss.handleUpgrade(req, socket, head, (ws) => {
+    wss.emit("connection", ws, req);
+  });
+});
 
 wss.on("connection", (ws) => {
   // Default: treat socket as a user entity until/unless they identify otherwise
@@ -510,6 +555,7 @@ if (require.main === module) {
   server.listen(PORT, () => {
     console.log(`[World] HTTP + WebSocket on http://localhost:${PORT}`);
     console.log(`[World] Agent API: GET /world  POST /tool  WS /ws`);
+    console.log(`[World] Voice: POST /voice/elevenlabs/signed-url  WS /voice/openai`);
   });
 }
 

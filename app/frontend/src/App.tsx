@@ -1,10 +1,21 @@
-import React, { useRef, useState, useEffect } from "react";
+import React, { useRef, useState, useEffect, useCallback } from "react";
 import "./App.scss";
 import ARScene, { ARSceneHandles } from "./components/ar-scene/ARScene";
 import { ToolExecutor } from "./components/tool-executor/ToolExecutor";
 import { ToolCall } from "./lib/tool-buffer";
 import { agentWSClient } from "./lib/agent-ws-client";
 import { StatusOrb } from "./components/status-orb/StatusOrb";
+import { AgentConfigPanel } from "./components/agent-config/AgentConfigPanel";
+import { VoiceAgentProvider } from "./contexts/VoiceAgentContext";
+import {
+  hasVoiceCredentials,
+  readVoiceCredentials,
+  readVoiceProvider,
+  writeVoiceCredentials,
+  writeVoiceProvider,
+  type VoiceCredentials,
+  type VoiceProviderId,
+} from "./lib/voice-providers";
 
 // ─── Error Boundary ───────────────────────────────────────────────────────────
 
@@ -149,14 +160,22 @@ function LandingScreen({ onStart }: { onStart: () => void }) {
   );
 }
 
-/** Camera minimap PIP — restored bottom-right floating preview */
-function CameraMinimap({ stream }: { stream: MediaStream | null }) {
+function CameraMinimap({ stream, visible }: { stream: MediaStream | null; visible: boolean }) {
   const videoRef = useRef<HTMLVideoElement>(null);
 
+  // Keep the <video> mounted so toggling visibility reattaches cleanly
   useEffect(() => {
-    if (!videoRef.current) return;
-    videoRef.current.srcObject = stream;
-  }, [stream]);
+    const el = videoRef.current;
+    if (!el) return;
+    if (el.srcObject !== stream) {
+      el.srcObject = stream;
+    }
+    if (stream && visible) {
+      el.play().catch(() => {
+        /* autoplay can reject until a gesture; ignore */
+      });
+    }
+  }, [stream, visible]);
 
   if (!stream) return null;
 
@@ -175,6 +194,7 @@ function CameraMinimap({ stream }: { stream: MediaStream | null }) {
         overflow: "hidden",
         boxShadow: "0 0 16px #00FFEA",
         pointerEvents: "none",
+        display: visible ? "block" : "none",
       }}
     >
       <video
@@ -193,7 +213,27 @@ function CameraMinimap({ stream }: { stream: MediaStream | null }) {
   );
 }
 
-function ActiveHUD() {
+type ActiveHUDProps = {
+  aimOn: boolean;
+  onToggleAim: () => void;
+  minimapOn: boolean;
+  onToggleMinimap: () => void;
+  configOpen: boolean;
+  onToggleConfig: () => void;
+  provider: VoiceProviderId;
+  hasCredentials: boolean;
+};
+
+function ActiveHUD({
+  aimOn,
+  onToggleAim,
+  minimapOn,
+  onToggleMinimap,
+  configOpen,
+  onToggleConfig,
+  provider,
+  hasCredentials,
+}: ActiveHUDProps) {
   const [connected, setConnected] = useState(agentWSClient.isConnected());
 
   useEffect(() => {
@@ -255,60 +295,88 @@ function ActiveHUD() {
         </div>
       </div>
 
-      {/* Center crosshair + filled aim dot */}
-      <div
-        style={{
-          position: "absolute",
-          top: "50%",
-          left: "50%",
-          transform: "translate(-50%, -50%)",
-        }}
-      >
-        <svg width="48" height="48" viewBox="0 0 48 48">
-          <line x1="24" y1="4" x2="24" y2="16" stroke="#00ffea" strokeWidth="1.5" opacity="0.75" />
-          <line x1="24" y1="32" x2="24" y2="44" stroke="#00ffea" strokeWidth="1.5" opacity="0.75" />
-          <line x1="4" y1="24" x2="16" y2="24" stroke="#00ffea" strokeWidth="1.5" opacity="0.75" />
-          <line x1="32" y1="24" x2="44" y2="24" stroke="#00ffea" strokeWidth="1.5" opacity="0.75" />
-          <circle cx="24" cy="24" r="5" fill="#00ffea" opacity="0.35" />
-          <circle cx="24" cy="24" r="2.5" fill="#00ffea" opacity="0.95" />
-        </svg>
-      </div>
+      {aimOn && (
+        <div
+          style={{
+            position: "absolute",
+            top: "50%",
+            left: "50%",
+            transform: "translate(-50%, -50%)",
+          }}
+        >
+          <svg width="48" height="48" viewBox="0 0 48 48">
+            <line x1="24" y1="4" x2="24" y2="16" stroke="#00ffea" strokeWidth="1.5" opacity="0.75" />
+            <line x1="24" y1="32" x2="24" y2="44" stroke="#00ffea" strokeWidth="1.5" opacity="0.75" />
+            <line x1="4" y1="24" x2="16" y2="24" stroke="#00ffea" strokeWidth="1.5" opacity="0.75" />
+            <line x1="32" y1="24" x2="44" y2="24" stroke="#00ffea" strokeWidth="1.5" opacity="0.75" />
+            <circle cx="24" cy="24" r="5" fill="#00ffea" opacity="0.35" />
+            <circle cx="24" cy="24" r="2.5" fill="#00ffea" opacity="0.95" />
+          </svg>
+        </div>
+      )}
 
-      {/* Floating status orb (mic + connect ball) */}
-      <div
-        style={{
-          position: "absolute",
-          bottom: 28,
-          left: "50%",
-          transform: "translateX(-50%)",
-          pointerEvents: "auto",
-          zIndex: 30,
-        }}
-      >
-        <StatusOrb />
-      </div>
+      <StatusOrb
+        aimOn={aimOn}
+        onToggleAim={onToggleAim}
+        minimapOn={minimapOn}
+        onToggleMinimap={onToggleMinimap}
+        configOpen={configOpen}
+        onToggleConfig={onToggleConfig}
+        provider={provider}
+        hasCredentials={hasCredentials}
+      />
     </div>
   );
 }
 
-function ARComponent() {
+function ARComponent({
+  provider,
+  onProviderChange,
+  credentials,
+  onCredentialsChange,
+}: {
+  provider: VoiceProviderId;
+  onProviderChange: (id: VoiceProviderId) => void;
+  credentials: VoiceCredentials;
+  onCredentialsChange: (creds: VoiceCredentials) => void;
+}) {
   const arSceneRef = useRef<ARSceneHandles>(null);
   const [started, setStarted] = useState(false);
+  const [screen, setScreen] = useState<"ar" | "settings">("ar");
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  const [aimOn, setAimOn] = useState(true);
+  const [minimapOn, setMinimapOn] = useState(true);
+  const hasCredentials = hasVoiceCredentials(provider, credentials);
 
   const handleToolCall = (toolCall: ToolCall) => {
     console.log("[ARComponent] tool call:", toolCall);
   };
+
+  const openSettings = () => {
+    setCameraStream(null);
+    setScreen("settings");
+  };
+
+  const backToAr = () => setScreen("ar");
 
   return (
     <>
       <ToolExecutor onToolCall={handleToolCall} />
       {!started ? (
         <LandingScreen onStart={() => setStarted(true)} />
+      ) : screen === "settings" ? (
+        <AgentConfigPanel
+          onBack={backToAr}
+          provider={provider}
+          onProviderChange={onProviderChange}
+          credentials={credentials}
+          onCredentialsChange={onCredentialsChange}
+        />
       ) : (
         <>
           <ARScene
             ref={arSceneRef}
+            aimVisible={aimOn}
             onSessionStart={() => {}}
             onSessionEnd={() => {
               setCameraStream(null);
@@ -316,8 +384,17 @@ function ARComponent() {
             }}
             onCameraStream={setCameraStream}
           />
-          <ActiveHUD />
-          <CameraMinimap stream={cameraStream} />
+          <ActiveHUD
+            aimOn={aimOn}
+            onToggleAim={() => setAimOn((v) => !v)}
+            minimapOn={minimapOn}
+            onToggleMinimap={() => setMinimapOn((v) => !v)}
+            configOpen={false}
+            onToggleConfig={openSettings}
+            provider={provider}
+            hasCredentials={hasCredentials}
+          />
+          <CameraMinimap stream={cameraStream} visible={minimapOn} />
         </>
       )}
     </>
@@ -325,10 +402,42 @@ function ARComponent() {
 }
 
 function App() {
+  const [provider, setProvider] = useState<VoiceProviderId>(readVoiceProvider);
+  const [credentials, setCredentials] = useState<VoiceCredentials>(() =>
+    readVoiceCredentials(readVoiceProvider())
+  );
+
+  const onProviderChange = useCallback((id: VoiceProviderId) => {
+    writeVoiceProvider(id);
+    setProvider(id);
+    setCredentials(readVoiceCredentials(id));
+  }, []);
+
+  const onCredentialsChange = useCallback(
+    (creds: VoiceCredentials) => {
+      writeVoiceCredentials(provider, creds);
+      setCredentials({ ...creds });
+    },
+    [provider]
+  );
+
+  const credKey = JSON.stringify(credentials);
+
   return (
     <div className="App">
       <ErrorBoundary>
-        <ARComponent />
+        <VoiceAgentProvider
+          key={`${provider}-${credKey}`}
+          provider={provider}
+          credentials={credentials}
+        >
+          <ARComponent
+            provider={provider}
+            onProviderChange={onProviderChange}
+            credentials={credentials}
+            onCredentialsChange={onCredentialsChange}
+          />
+        </VoiceAgentProvider>
       </ErrorBoundary>
     </div>
   );

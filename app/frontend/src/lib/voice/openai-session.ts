@@ -1,0 +1,207 @@
+import { EventEmitter } from "eventemitter3";
+import {
+  JARVIS_SYSTEM_PROMPT,
+  OPENAI_JARVIS_TOOLS,
+} from "../jarvis-tools";
+import type { CreateSessionOpts, VoiceSession } from "./types";
+
+function voiceWsUrl() {
+  const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+  return `${proto}//${window.location.host}/voice/openai`;
+}
+
+export function createOpenAISession(opts: CreateSessionOpts): VoiceSession {
+  const apiKey = opts.credentials.apiKey?.trim();
+  if (!apiKey) throw new Error("OpenAI API key required");
+  const model =
+    opts.credentials.model?.trim() || "gpt-4o-realtime-preview";
+
+  const bus = new EventEmitter();
+  let ws: WebSocket | null = null;
+  let ready = false;
+
+  const send = (obj: unknown) => {
+    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
+  };
+
+  const session: VoiceSession = {
+    provider: "openai",
+    inputSampleRate: 24000,
+    managesMic: false,
+    async connect() {
+      await new Promise<void>((resolve, reject) => {
+        ws = new WebSocket(voiceWsUrl());
+        const timer = window.setTimeout(() => {
+          reject(new Error("OpenAI proxy timeout"));
+          try {
+            ws?.close();
+          } catch {
+            /* ignore */
+          }
+        }, 15000);
+
+        ws.onopen = () => {
+          ws!.send(JSON.stringify({ type: "auth", apiKey, model }));
+        };
+
+        ws.onerror = () => {
+          window.clearTimeout(timer);
+          reject(new Error("OpenAI WebSocket failed — is the backend running?"));
+        };
+
+        ws.onclose = () => {
+          ready = false;
+          bus.emit("close");
+        };
+
+        ws.onmessage = (ev) => {
+          let msg: any;
+          try {
+            msg = JSON.parse(String(ev.data));
+          } catch {
+            return;
+          }
+
+          if (msg.type === "proxy.error") {
+            window.clearTimeout(timer);
+            bus.emit("error", new Error(msg.error || "proxy error"));
+            reject(new Error(msg.error || "proxy error"));
+            return;
+          }
+
+          if (msg.type === "proxy.ready") {
+            // Configure session (support both legacy + nested audio shapes)
+            send({
+              type: "session.update",
+              session: {
+                modalities: ["audio", "text"],
+                instructions: JARVIS_SYSTEM_PROMPT,
+                voice: "alloy",
+                input_audio_format: "pcm16",
+                output_audio_format: "pcm16",
+                turn_detection: { type: "server_vad" },
+                tools: OPENAI_JARVIS_TOOLS,
+                tool_choice: "auto",
+              },
+            });
+            ready = true;
+            window.clearTimeout(timer);
+            bus.emit("open");
+            // Kick greeting
+            send({
+              type: "response.create",
+              response: {
+                modalities: ["audio", "text"],
+                instructions:
+                  "You just came online in the user's AR HUD. Briefly greet them.",
+              },
+            });
+            resolve();
+            return;
+          }
+
+          if (msg.type === "error") {
+            const errMsg =
+              msg.error?.message || msg.message || "OpenAI realtime error";
+            bus.emit("error", new Error(errMsg));
+            return;
+          }
+
+          // Audio deltas (legacy + newer names)
+          if (
+            msg.type === "response.audio.delta" ||
+            msg.type === "response.output_audio.delta"
+          ) {
+            const b64 = msg.delta as string;
+            if (b64) {
+              const bin = atob(b64);
+              const buf = new ArrayBuffer(bin.length);
+              const view = new Uint8Array(buf);
+              for (let i = 0; i < bin.length; i++) view[i] = bin.charCodeAt(i);
+              bus.emit("audio", buf, 24000);
+            }
+            return;
+          }
+
+          // Function call completed
+          if (msg.type === "response.function_call_arguments.done") {
+            let args: Record<string, unknown> = {};
+            try {
+              args = JSON.parse(msg.arguments || "{}");
+            } catch {
+              /* ignore */
+            }
+            bus.emit("toolcall", {
+              id: msg.call_id || `oai-${Date.now()}`,
+              name: msg.name || "",
+              args,
+            });
+            return;
+          }
+
+          // Newer item-based function calls
+          if (
+            msg.type === "response.output_item.done" &&
+            msg.item?.type === "function_call"
+          ) {
+            let args: Record<string, unknown> = {};
+            try {
+              args = JSON.parse(msg.item.arguments || "{}");
+            } catch {
+              /* ignore */
+            }
+            bus.emit("toolcall", {
+              id: msg.item.call_id || msg.item.id || `oai-${Date.now()}`,
+              name: msg.item.name || "",
+              args,
+            });
+          }
+        };
+      });
+    },
+    async disconnect() {
+      ready = false;
+      try {
+        ws?.close();
+      } catch {
+        /* ignore */
+      }
+      ws = null;
+      bus.emit("close");
+    },
+    sendPcmBase64(data: string) {
+      if (!ready) return;
+      send({ type: "input_audio_buffer.append", audio: data });
+    },
+    sendText(text: string) {
+      send({
+        type: "conversation.item.create",
+        item: {
+          type: "message",
+          role: "user",
+          content: [{ type: "input_text", text }],
+        },
+      });
+      send({ type: "response.create" });
+    },
+    sendToolResult(callId, _name, result) {
+      send({
+        type: "conversation.item.create",
+        item: {
+          type: "function_call_output",
+          call_id: callId,
+          output: JSON.stringify(result ?? { success: true }),
+        },
+      });
+      send({ type: "response.create" });
+    },
+    on(event, handler) {
+      bus.on(event, handler as any);
+    },
+    off(event, handler) {
+      bus.off(event, handler as any);
+    },
+  };
+
+  return session;
+}

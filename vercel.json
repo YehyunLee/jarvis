@@ -11,6 +11,9 @@
   },
   "rewrites": [
     { "source": "/ws", "destination": { "service": "backend" } },
+    { "source": "/voice/(.*)", "destination": { "service": "backend" } },
+    { "source": "/tool", "destination": { "service": "backend" } },
+    { "source": "/world", "destination": { "service": "backend" } },
     { "source": "/mock/(.*)", "destination": { "service": "backend" } },
     { "source": "/health", "destination": { "service": "backend" } },
     { "source": "/(.*)", "destination": { "service": "frontend" } }
