@@ -6,7 +6,8 @@ import {
 } from "@google/genai";
 import { EventEmitter } from "eventemitter3";
 import { GenAILiveClient } from "../genai-live-client";
-import { executeJarvisTool, JARVIS_SYSTEM_PROMPT } from "../jarvis-tools";
+import { executeJarvisTool } from "../jarvis-tools";
+import { getAgentSystemPrompt } from "../agent-soul";
 import type { CreateSessionOpts, VoiceSession } from "./types";
 
 const renderHtmlDecl: FunctionDeclaration = {
@@ -50,6 +51,53 @@ const clearDecl: FunctionDeclaration = {
   name: "clear_windows",
   description: "Clear all AR panels.",
   parameters: { type: Type.OBJECT, properties: {} },
+};
+
+const setHudDecl: FunctionDeclaration = {
+  name: "set_hud",
+  description:
+    "Show or hide HUD chrome. All panels/logs are OFF by default — only enable when the user asks. clear:true hides everything.",
+  parameters: {
+    type: Type.OBJECT,
+    properties: {
+      clear: { type: Type.BOOLEAN },
+      reticle: { type: Type.BOOLEAN },
+      boxes: {
+        type: Type.BOOLEAN,
+        description: "Show YOLO / face detection boxes on ego cam",
+      },
+      focus_x: { type: Type.NUMBER },
+      focus_y: { type: Type.NUMBER },
+      focus_label: { type: Type.STRING },
+      minimap: { type: Type.BOOLEAN },
+      perception: { type: Type.BOOLEAN },
+      acquisition: { type: Type.BOOLEAN },
+      biometrics: { type: Type.BOOLEAN },
+      gauges: { type: Type.BOOLEAN },
+      sensor: { type: Type.BOOLEAN },
+      agent_log: { type: Type.BOOLEAN },
+      voice_log: { type: Type.BOOLEAN },
+      emotion_log: { type: Type.BOOLEAN },
+      tone_log: { type: Type.BOOLEAN },
+      threat: { type: Type.BOOLEAN },
+    },
+  },
+};
+
+const codeActDecl: FunctionDeclaration = {
+  name: "code_act",
+  description:
+    "Measure real host CPU/memory/system stats and show an AR panel. Use when the user asks for CPU usage, RAM, load, or system stats.",
+  parameters: {
+    type: Type.OBJECT,
+    properties: {
+      query: {
+        type: Type.STRING,
+        description: 'e.g. "cpu usage", "memory", "system stats"',
+      },
+    },
+    required: ["query"],
+  },
 };
 
 export function createGeminiSession(opts: CreateSessionOpts): VoiceSession {
@@ -109,7 +157,7 @@ export function createGeminiSession(opts: CreateSessionOpts): VoiceSession {
           voiceConfig: { prebuiltVoiceConfig: { voiceName: "Aoede" } },
         } as any,
         systemInstruction: {
-          parts: [{ text: JARVIS_SYSTEM_PROMPT }],
+          parts: [{ text: getAgentSystemPrompt() }],
         },
         tools: [
           { googleSearch: {} },
@@ -119,6 +167,8 @@ export function createGeminiSession(opts: CreateSessionOpts): VoiceSession {
               layoutDecl,
               announceDecl,
               clearDecl,
+              setHudDecl,
+              codeActDecl,
             ],
           },
         ],

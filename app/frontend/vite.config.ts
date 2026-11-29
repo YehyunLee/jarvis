@@ -2,6 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 const AGENT = "http://localhost:3001";
+const VISION = "http://localhost:8010";
 
 export default defineConfig({
   plugins: [react()],
@@ -12,6 +13,13 @@ export default defineConfig({
       "/tool": AGENT,
       "/world": AGENT,
       "/health": AGENT,
+      "/host": AGENT,
+      "/vision": {
+        target: VISION,
+        changeOrigin: true,
+        ws: true,
+        rewrite: (path) => path.replace(/^\/vision/, ""),
+      },
       "/voice": {
         target: AGENT,
         changeOrigin: true,

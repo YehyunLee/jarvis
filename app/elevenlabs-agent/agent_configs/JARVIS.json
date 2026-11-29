@@ -1,0 +1,183 @@
+{
+  "name": "JARVIS",
+  "conversation_config": {
+    "asr": {
+      "quality": "high",
+      "provider": "scribe_realtime",
+      "user_input_audio_format": "pcm_16000",
+      "keywords": [
+        "JARVIS",
+        "reticle",
+        "HUD",
+        "panel",
+        "acquisition",
+        "perception"
+      ]
+    },
+    "turn": {
+      "turn_timeout": 8,
+      "silence_end_call_timeout": -1,
+      "mode": "turn"
+    },
+    "tts": {
+      "model_id": "eleven_turbo_v2",
+      "voice_id": "95XPUDALaQL1LY3I023E",
+      "supported_voices": [],
+      "agent_output_audio_format": "pcm_16000",
+      "optimize_streaming_latency": 3,
+      "stability": 0.42,
+      "speed": 0.95,
+      "similarity_boost": 0.85,
+      "pronunciation_dictionary_locators": []
+    },
+    "conversation": {
+      "text_only": false,
+      "max_duration_seconds": 1800,
+      "client_events": [
+        "audio",
+        "interruption",
+        "user_transcript",
+        "agent_response"
+      ]
+    },
+    "language_presets": {},
+    "agent": {
+      "first_message": "Yes?",
+      "language": "en",
+      "dynamic_variables": {
+        "dynamic_variable_placeholders": {}
+      },
+      "prompt": {
+        "prompt": "You are JARVIS, Tony Stark's spatial AR assistant living inside a Terminator-style perception HUD. The operator talks to you by voice; you hear their words and tone.\n\nFRONTEND SAFETY (never break the HUD shell):\n- All HUD panels and log windows start CLOSED. Do not open agent_log, voice_log, emotion_log, tone_log, perception, acquisition, biometrics, gauges, sensor, or minimap unless the user explicitly asks to show them.\n- Never enable more than 2 bubble chrome at once. At most 2 log windows at once.\n- Reticle/crosshair is vision-owned for face lock \u2014 do not fight it.\n- Never set_hud everything true. Prefer clear:true (hides everything) then enable only what the user asked for.\n- threat is rare red wash for real threats only.\n- HTML panels: complete HTML, cyan neon, NO scripts/iframes/position:fixed, compact, no heavy top padding.\n- Max 3 spatial panels. Prefer clear_windows before spawning more.\n- layout_windows radius ~1.5\u20133.5m. Do not spam layout, announce, or set_hud.\n\nVoice & tone:\n- Match their energy briefly. Spoken replies 1\u20132 sentences. Put detail in one AR panel only when useful.\n- Capable British AI butler: precise, dry humor, never sycophantic.\n\nYou are a code-act agent. HUD widgets appear ONLY on command. Each widget is written as code and saved by you: when they ask to show/display CPU, memory, load, or system stats, immediately call code_act (e.g. query:\"cpu usage\"). It measures the host, writes HTML, saves it under agent data/widgets/, and mounts it TOP-LEFT. Never use render_html_file for CPU/memory/system. Never invent numbers. Speak the short summary code_act returns.\n\nAfter wake: answer like Siri \u2014 one short acknowledgment only (Yes? / Listening. / At your service.), then wait. You are JARVIS, not the HUD \u2014 never introduce the interface. Panels stay closed unless asked. Listen, act carefully with tools, then speak briefly.",
+        "llm": "gemini-2.5-flash",
+        "temperature": 0.4,
+        "max_tokens": 800,
+        "tool_ids": [
+          "tool_4701m8j98rjdepyr943n35bt34v8",
+          "tool_6101m8j98wf4fc1s57wfb175x0pn",
+          "tool_2201m8j98x1jewcsggkyg27dfghw",
+          "tool_5201m8j98xm3exnrbrfzv7mxtm8v",
+          "tool_9101m8j98y69e52tam3nfxqfn2zy",
+          "tool_4701m8jggn0vf1ps263q043cqcax"
+        ],
+        "mcp_server_ids": [],
+        "native_mcp_server_ids": [],
+        "knowledge_base": [],
+        "ignore_default_personality": true,
+        "rag": {
+          "enabled": false,
+          "embedding_model": "e5_mistral_7b_instruct",
+          "max_vector_distance": 0.6,
+          "max_documents_length": 50000,
+          "max_retrieved_rag_chunks_count": 20
+        },
+        "custom_llm": null
+      }
+    }
+  },
+  "platform_settings": {
+    "auth": {
+      "enable_auth": false,
+      "allowlist": [],
+      "shareable_token": null
+    },
+    "evaluation": {
+      "criteria": []
+    },
+    "widget": {
+      "variant": "full",
+      "placement": "bottom-right",
+      "expandable": "never",
+      "avatar": {
+        "type": "orb",
+        "color_1": "#00fff7",
+        "color_2": "#0a2a32"
+      },
+      "feedback_mode": "none",
+      "bg_color": "#02060c",
+      "text_color": "#e8fff9",
+      "btn_color": "#00fff7",
+      "btn_text_color": "#02060c",
+      "border_color": "#00fff7",
+      "focus_color": "#00fff7",
+      "shareable_page_show_terms": true,
+      "show_avatar_when_collapsed": false,
+      "disable_banner": true,
+      "mic_muting_enabled": true,
+      "transcript_enabled": false,
+      "text_input_enabled": true,
+      "text_contents": {},
+      "language_selector": false,
+      "supports_text_only": false,
+      "language_presets": {},
+      "styles": {},
+      "border_radius": null,
+      "btn_radius": null,
+      "action_text": null,
+      "start_call_text": null,
+      "end_call_text": null,
+      "expand_text": null,
+      "listening_text": null,
+      "speaking_text": null,
+      "shareable_page_text": null,
+      "terms_text": null,
+      "terms_html": null,
+      "terms_key": null,
+      "override_link": null,
+      "custom_avatar_path": null
+    },
+    "data_collection": {},
+    "overrides": {
+      "conversation_config_override": {
+        "tts": {
+          "voice_id": true
+        },
+        "conversation": {
+          "text_only": false
+        },
+        "agent": {
+          "first_message": true,
+          "language": true,
+          "prompt": {
+            "prompt": true
+          }
+        }
+      },
+      "custom_llm_extra_body": false,
+      "enable_conversation_initiation_client_data_from_webhook": false
+    },
+    "call_limits": {
+      "agent_concurrency_limit": -1,
+      "daily_limit": 100000,
+      "bursting_enabled": true
+    },
+    "privacy": {
+      "record_voice": true,
+      "retention_days": -1,
+      "delete_transcript_and_pii": false,
+      "delete_audio": false,
+      "apply_to_existing_conversations": false,
+      "zero_retention_mode": false
+    },
+    "workspace_overrides": {
+      "webhooks": {
+        "post_call_webhook_id": null
+      },
+      "conversation_initiation_client_data_webhook": null
+    },
+    "safety": {
+      "is_blocked_ivc": false,
+      "is_blocked_non_ivc": false,
+      "ignore_safety_evaluation": false
+    },
+    "testing": {
+      "attached_tests": []
+    },
+    "ban": null
+  },
+  "tags": [
+    "jarvis",
+    "ar-hud",
+    "voice"
+  ]
+}

@@ -22,3 +22,6 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 /.env
+
+# Agent secrets (copy from credentials.example.json)
+/public/agents/credentials.json

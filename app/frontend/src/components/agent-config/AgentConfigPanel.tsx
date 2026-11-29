@@ -1,8 +1,35 @@
 /**
- * Full-screen settings — left sidebar nav + structured content pane.
+ * Smart-TV settings — full page of icon squares in a 5×8 grid.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentType } from "react";
+import {
+  FiActivity,
+  FiAperture,
+  FiBox,
+  FiCpu,
+  FiCrosshair,
+  FiDatabase,
+  FiEye,
+  FiGrid,
+  FiHexagon,
+  FiKey,
+  FiLayers,
+  FiMaximize2,
+  FiMic,
+  FiMonitor,
+  FiRadio,
+  FiRefreshCw,
+  FiSettings,
+  FiSlash,
+  FiSpeaker,
+  FiTarget,
+  FiType,
+  FiUser,
+  FiWifi,
+  FiX,
+  FiZap,
+} from "react-icons/fi";
 import { agentWSClient } from "../../lib/agent-ws-client";
 import {
   VOICE_PROVIDERS,
@@ -17,14 +44,23 @@ function scene(): JarvisSceneAPI | undefined {
   return (window as any).jarvisScene as JarvisSceneAPI | undefined;
 }
 
-type SettingsSection = "voice" | "world" | "display" | "tools";
+type IconCmp = ComponentType<{ className?: string }>;
 
-const NAV: { id: SettingsSection; label: string; hint: string }[] = [
-  { id: "voice", label: "Voice agent", hint: "Provider & keys" },
-  { id: "world", label: "World", hint: "Backend & entities" },
-  { id: "display", label: "Display", hint: "Layout & scale" },
-  { id: "tools", label: "Tools", hint: "Quick actions" },
-];
+type DetailId = "voice" | "world" | "display" | null;
+
+type Tile = {
+  id: string;
+  label: string;
+  Icon: IconCmp;
+  /** dim empty/filler slots */
+  filler?: boolean;
+  active?: boolean;
+  onSelect?: () => void;
+};
+
+const COLS = 5;
+const ROWS = 8;
+const SLOT_COUNT = COLS * ROWS;
 
 export type AgentConfigPanelProps = {
   onBack: () => void;
@@ -32,6 +68,7 @@ export type AgentConfigPanelProps = {
   onProviderChange: (id: VoiceProviderId) => void;
   credentials: VoiceCredentials;
   onCredentialsChange: (creds: VoiceCredentials) => void;
+  variant?: "tv" | "page";
 };
 
 export function AgentConfigPanel({
@@ -42,7 +79,7 @@ export function AgentConfigPanel({
   onCredentialsChange,
 }: AgentConfigPanelProps) {
   const def = getVoiceProviderDef(provider);
-  const [section, setSection] = useState<SettingsSection>("voice");
+  const [detail, setDetail] = useState<DetailId>(null);
   const [entityId, setEntityId] = useState(() =>
     typeof localStorage !== "undefined"
       ? localStorage.getItem("jarvis_user_entity_id") || ""
@@ -57,7 +94,6 @@ export function AgentConfigPanel({
   const [textScale, setTextScale] = useState(1);
   const [layoutMode, setLayoutMode] = useState<"free" | "arc" | "ring">("free");
   const [connected, setConnected] = useState(agentWSClient.isConnected());
-  const [liveEntity, setLiveEntity] = useState(agentWSClient.getEntityId());
   const [savedFlash, setSavedFlash] = useState(false);
 
   useEffect(() => {
@@ -67,10 +103,21 @@ export function AgentConfigPanel({
   useEffect(() => {
     const id = setInterval(() => {
       setConnected(agentWSClient.isConnected());
-      setLiveEntity(agentWSClient.getEntityId());
     }, 800);
     return () => clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    if (!detail) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      setDetail(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [detail]);
 
   const saveCredentials = () => {
     onCredentialsChange(draft);
@@ -87,7 +134,9 @@ export function AgentConfigPanel({
       agentEntityId.trim() || "cursor-agent"
     );
     agentWSClient.disconnect();
-    agentWSClient.connect().catch((e) => console.warn("[AgentConfig] reconnect:", e));
+    agentWSClient
+      .connect()
+      .catch((e) => console.warn("[AgentConfig] reconnect:", e));
   };
 
   const applyLayout = (mode: "free" | "arc" | "ring") => {
@@ -105,234 +154,373 @@ export function AgentConfigPanel({
     scene()?.setTextScale(s);
   };
 
-  const activeNav = NAV.find((n) => n.id === section)!;
+  const tiles: Tile[] = (() => {
+    const core: Tile[] = [
+      {
+        id: "voice",
+        label: "Voice",
+        Icon: FiMic,
+        onSelect: () => setDetail("voice"),
+      },
+      {
+        id: "keys",
+        label: "Keys",
+        Icon: FiKey,
+        onSelect: () => setDetail("voice"),
+      },
+      ...VOICE_PROVIDERS.map((p) => ({
+        id: `prov-${p.id}`,
+        label: p.label,
+        Icon: FiRadio as IconCmp,
+        active: provider === p.id,
+        onSelect: () => {
+          onProviderChange(p.id);
+          setDetail("voice");
+        },
+      })),
+      {
+        id: "world",
+        label: "World",
+        Icon: FiWifi,
+        active: connected,
+        onSelect: () => setDetail("world"),
+      },
+      {
+        id: "reconnect",
+        label: "Reconnect",
+        Icon: FiRefreshCw,
+        onSelect: () => {
+          agentWSClient.disconnect();
+          agentWSClient.connect().catch(() => {});
+        },
+      },
+      {
+        id: "entity",
+        label: "Entity",
+        Icon: FiUser,
+        onSelect: () => setDetail("world"),
+      },
+      {
+        id: "display",
+        label: "Display",
+        Icon: FiMonitor,
+        onSelect: () => setDetail("display"),
+      },
+      {
+        id: "layout-free",
+        label: "Free",
+        Icon: FiGrid,
+        active: layoutMode === "free",
+        onSelect: () => applyLayout("free"),
+      },
+      {
+        id: "layout-arc",
+        label: "Arc",
+        Icon: FiAperture,
+        active: layoutMode === "arc",
+        onSelect: () => applyLayout("arc"),
+      },
+      {
+        id: "layout-ring",
+        label: "Ring",
+        Icon: FiTarget,
+        active: layoutMode === "ring",
+        onSelect: () => applyLayout("ring"),
+      },
+      {
+        id: "scale",
+        label: "Scale",
+        Icon: FiType,
+        onSelect: () => setDetail("display"),
+      },
+      {
+        id: "announce",
+        label: "Announce",
+        Icon: FiSpeaker,
+        onSelect: () => scene()?.announce("JARVIS ready"),
+      },
+      {
+        id: "clear",
+        label: "Clear",
+        Icon: FiSlash,
+        onSelect: () => scene()?.clearWindows(),
+      },
+      {
+        id: "pulse",
+        label: "Pulse",
+        Icon: FiActivity,
+        onSelect: () => scene()?.pulseWindows(2),
+      },
+      {
+        id: "layers",
+        label: "Layers",
+        Icon: FiLayers,
+        onSelect: () => setDetail("display"),
+      },
+      {
+        id: "cpu",
+        label: "System",
+        Icon: FiCpu,
+        onSelect: () => setDetail("world"),
+      },
+      {
+        id: "vision",
+        label: "Vision",
+        Icon: FiEye,
+        onSelect: () => setDetail("display"),
+      },
+      {
+        id: "aim",
+        label: "Aim",
+        Icon: FiCrosshair,
+        onSelect: () => setDetail("display"),
+      },
+      {
+        id: "box",
+        label: "Panels",
+        Icon: FiBox,
+        onSelect: () => setDetail("display"),
+      },
+      {
+        id: "hex",
+        label: "Agents",
+        Icon: FiHexagon,
+        onSelect: () => setDetail("voice"),
+      },
+      {
+        id: "db",
+        label: "Data",
+        Icon: FiDatabase,
+        onSelect: () => setDetail("world"),
+      },
+      {
+        id: "zap",
+        label: "Tools",
+        Icon: FiZap,
+        onSelect: () => scene()?.announce("Tools ready"),
+      },
+      {
+        id: "fullscreen",
+        label: "Expand",
+        Icon: FiMaximize2,
+        onSelect: () => setDetail("display"),
+      },
+      {
+        id: "settings",
+        label: "More",
+        Icon: FiSettings,
+        onSelect: () => setDetail("voice"),
+      },
+      {
+        id: "exit",
+        label: "Exit",
+        Icon: FiX,
+        onSelect: onBack,
+      },
+    ];
+
+    const out = [...core];
+    let i = 0;
+    while (out.length < SLOT_COUNT) {
+      out.push({
+        id: `fill-${i}`,
+        label: "",
+        Icon: FiHexagon,
+        filler: true,
+      });
+      i += 1;
+    }
+    return out.slice(0, SLOT_COUNT);
+  })();
 
   return (
-    <div className="settings-shell" role="main" aria-label="Settings">
-      <aside className="settings-sidebar">
-        <div className="settings-sidebar-top">
-          <button type="button" className="settings-back" onClick={onBack}>
-            ← AR
-          </button>
-          <div className="settings-brand">
-            <span className="settings-kicker">JARVIS</span>
-            <h1>Settings</h1>
-          </div>
-        </div>
-
-        <nav className="settings-nav" aria-label="Settings sections">
-          {NAV.map((item) => (
+    <div className="settings-shell settings-shell--tv" role="main" aria-label="Settings">
+      <div
+        className="settings-icon-grid"
+        style={{
+          gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))`,
+          gridTemplateRows: `repeat(${ROWS}, minmax(0, 1fr))`,
+        }}
+        aria-label="Settings icons 5 by 8"
+      >
+        {tiles.map((tile) => {
+          const Icon = tile.Icon;
+          if (tile.filler) {
+            return (
+              <div
+                key={tile.id}
+                className="settings-icon-tile settings-icon-tile--filler"
+                aria-hidden
+              >
+                <span className="settings-icon-square">
+                  <Icon />
+                </span>
+              </div>
+            );
+          }
+          return (
             <button
-              key={item.id}
+              key={tile.id}
               type="button"
-              className={`settings-nav-item ${section === item.id ? "active" : ""}`}
-              onClick={() => setSection(item.id)}
+              className={`settings-icon-tile${tile.active ? " active" : ""}`}
+              onClick={() => tile.onSelect?.()}
+              title={tile.label}
             >
-              <span className="settings-nav-label">{item.label}</span>
-              <span className="settings-nav-hint">{item.hint}</span>
+              <span className="settings-icon-square">
+                <Icon />
+              </span>
+              <span className="settings-icon-label">{tile.label}</span>
             </button>
-          ))}
-        </nav>
+          );
+        })}
+      </div>
 
-        <div className="settings-sidebar-foot">
-          <div className={`settings-status-dot ${connected ? "on" : ""}`} />
-          <span>{connected ? "World online" : "World offline"}</span>
-        </div>
-      </aside>
+      {detail && (
+        <div className="settings-detail" role="dialog" aria-modal="true">
+          <div className="settings-detail-card">
+            <header className="settings-detail-head">
+              <h2>
+                {detail === "voice" && "Voice agent"}
+                {detail === "world" && "World"}
+                {detail === "display" && "Display"}
+              </h2>
+              <button
+                type="button"
+                className="settings-detail-close"
+                onClick={() => setDetail(null)}
+              >
+                CLOSE
+              </button>
+            </header>
 
-      <div className="settings-main">
-        <header className="settings-main-header">
-          <h2>{activeNav.label}</h2>
-          <p>{activeNav.hint}</p>
-        </header>
-
-        <div className="settings-main-body">
-          {section === "voice" && (
-            <>
-              <section className="settings-block">
-                <h3>Provider</h3>
-                <p className="settings-help">
-                  Who wakes when you press the center orb in AR.
-                </p>
-                <div className="settings-provider-grid">
-                  {VOICE_PROVIDERS.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      className={`settings-provider-card ${
-                        provider === p.id ? "active" : ""
-                      }`}
-                      onClick={() => onProviderChange(p.id)}
-                    >
-                      <strong>{p.label}</strong>
-                      <span>{p.short}</span>
-                      <em>{p.blurb}</em>
-                    </button>
+            <div className="settings-detail-body">
+              {detail === "voice" && (
+                <>
+                  <div className="settings-provider-grid">
+                    {VOICE_PROVIDERS.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className={`settings-provider-card ${
+                          provider === p.id ? "active" : ""
+                        }`}
+                        onClick={() => onProviderChange(p.id)}
+                      >
+                        <strong>{p.label}</strong>
+                        <span>{p.short}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {def.fields.map((field) => (
+                    <div key={field.key} className="settings-field">
+                      <label htmlFor={`voice-${provider}-${field.key}`}>
+                        {field.label}
+                      </label>
+                      <input
+                        id={`voice-${provider}-${field.key}`}
+                        type={field.secret ? "password" : "text"}
+                        autoComplete="off"
+                        value={draft[field.key] ?? ""}
+                        onChange={(e) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            [field.key]: e.target.value,
+                          }))
+                        }
+                        placeholder={field.placeholder}
+                      />
+                    </div>
                   ))}
-                </div>
-              </section>
+                  <button
+                    type="button"
+                    className="settings-primary"
+                    onClick={saveCredentials}
+                  >
+                    {savedFlash ? "Saved" : `Save ${def.label}`}
+                  </button>
+                </>
+              )}
 
-              <section className="settings-block">
-                <h3>{def.label} credentials</h3>
-                <p className="settings-help">
-                  Save, then return to AR and press the orb.
-                  {provider === "elevenlabs" &&
-                    " Add client tools: render_html_file, layout_windows, announce, clear_windows."}
-                  {provider === "livekit" &&
-                    ' Token needs publish + subscribe; agents may send {type:"tool",name,args}.'}
-                  {provider === "openai" &&
-                    " Requires the Node backend (Realtime proxy)."}
-                </p>
-                {def.fields.map((field) => (
-                  <div key={field.key} className="settings-field">
-                    <label htmlFor={`voice-${provider}-${field.key}`}>
-                      {field.label}
-                    </label>
+              {detail === "world" && (
+                <>
+                  <p className="settings-help settings-help-status">
+                    <span
+                      className={`settings-status-dot ${connected ? "on" : ""}`}
+                    />
+                    {connected ? "World online" : "World offline"}
+                  </p>
+                  <button
+                    type="button"
+                    className="settings-primary"
+                    onClick={() => {
+                      agentWSClient.disconnect();
+                      agentWSClient.connect().catch(() => {});
+                    }}
+                  >
+                    Reconnect
+                  </button>
+                  <div className="settings-field">
+                    <label htmlFor="user-entity">Your entity id</label>
                     <input
-                      id={`voice-${provider}-${field.key}`}
-                      type={field.secret ? "password" : "text"}
-                      autoComplete="off"
-                      value={draft[field.key] ?? ""}
-                      onChange={(e) =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          [field.key]: e.target.value,
-                        }))
-                      }
-                      placeholder={field.placeholder}
+                      id="user-entity"
+                      value={entityId}
+                      onChange={(e) => setEntityId(e.target.value)}
+                      placeholder="auto if empty"
                     />
                   </div>
-                ))}
-                <button
-                  type="button"
-                  className="settings-primary"
-                  onClick={saveCredentials}
-                >
-                  {savedFlash ? "Saved" : `Save ${def.label} credentials`}
-                </button>
-              </section>
-            </>
-          )}
+                  <div className="settings-field">
+                    <label htmlFor="agent-entity">Agent entity id</label>
+                    <input
+                      id="agent-entity"
+                      value={agentEntityId}
+                      onChange={(e) => setAgentEntityId(e.target.value)}
+                      placeholder="cursor-agent"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="settings-primary"
+                    onClick={saveEntity}
+                  >
+                    Save & reconnect
+                  </button>
+                </>
+              )}
 
-          {section === "world" && (
-            <>
-              <section className="settings-block">
-                <h3>Connection</h3>
-                <p className="settings-help">
-                  {connected ? "World WebSocket connected" : "World WebSocket disconnected"}
-                  {liveEntity ? ` · you are ${liveEntity}` : ""}
-                </p>
-                <button
-                  type="button"
-                  className="settings-primary"
-                  onClick={() => {
-                    agentWSClient.disconnect();
-                    agentWSClient.connect().catch(() => {});
-                  }}
-                >
-                  Reconnect world WebSocket
-                </button>
-              </section>
-
-              <section className="settings-block">
-                <h3>Entities</h3>
-                <div className="settings-field">
-                  <label htmlFor="user-entity">Your entity id</label>
+              {detail === "display" && (
+                <>
+                  <p className="settings-help">Panel layout</p>
+                  <div className="settings-chip-row">
+                    {(["free", "arc", "ring"] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        className={`settings-chip ${
+                          layoutMode === m ? "active" : ""
+                        }`}
+                        onClick={() => applyLayout(m)}
+                      >
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="settings-help">
+                    Text scale · {textScale.toFixed(2)}
+                  </p>
                   <input
-                    id="user-entity"
-                    value={entityId}
-                    onChange={(e) => setEntityId(e.target.value)}
-                    placeholder="auto-assigned if empty"
+                    type="range"
+                    min={0.75}
+                    max={2.2}
+                    step={0.05}
+                    value={textScale}
+                    onChange={(e) => applyScale(Number(e.target.value))}
                   />
-                </div>
-                <div className="settings-field">
-                  <label htmlFor="agent-entity">Default agent entity id</label>
-                  <input
-                    id="agent-entity"
-                    value={agentEntityId}
-                    onChange={(e) => setAgentEntityId(e.target.value)}
-                    placeholder="cursor-agent"
-                  />
-                </div>
-                <button type="button" className="settings-primary" onClick={saveEntity}>
-                  Save & reconnect
-                </button>
-              </section>
-            </>
-          )}
-
-          {section === "display" && (
-            <>
-              <section className="settings-block">
-                <h3>Panel layout</h3>
-                <p className="settings-help">Applied when panels are open in AR.</p>
-                <div className="settings-chip-row">
-                  {(["free", "arc", "ring"] as const).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      className={`settings-chip ${layoutMode === m ? "active" : ""}`}
-                      onClick={() => applyLayout(m)}
-                    >
-                      {m}
-                    </button>
-                  ))}
-                </div>
-              </section>
-
-              <section className="settings-block">
-                <h3>Text scale · {textScale.toFixed(2)}</h3>
-                <input
-                  type="range"
-                  min={0.75}
-                  max={2.2}
-                  step={0.05}
-                  value={textScale}
-                  onChange={(e) => applyScale(Number(e.target.value))}
-                />
-              </section>
-            </>
-          )}
-
-          {section === "tools" && (
-            <section className="settings-block">
-              <h3>Quick actions</h3>
-              <p className="settings-help">
-                Live only while the AR scene is mounted. Return to camera to use them.
-              </p>
-              <div className="settings-chip-row">
-                <button
-                  type="button"
-                  className="settings-chip"
-                  onClick={() => scene()?.announce("JARVIS ready")}
-                >
-                  Announce
-                </button>
-                <button
-                  type="button"
-                  className="settings-chip"
-                  onClick={() => scene()?.clearWindows()}
-                >
-                  Clear panels
-                </button>
-                <button
-                  type="button"
-                  className="settings-chip"
-                  onClick={() => scene()?.pulseWindows(2)}
-                >
-                  Pulse
-                </button>
-              </div>
-            </section>
-          )}
+                </>
+              )}
+            </div>
+          </div>
         </div>
-
-        <footer className="settings-main-footer">
-          <button type="button" className="settings-return" onClick={onBack}>
-            Return to camera
-          </button>
-        </footer>
-      </div>
+      )}
     </div>
   );
 }

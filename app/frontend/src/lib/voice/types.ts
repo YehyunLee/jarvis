@@ -9,6 +9,8 @@ export type VoiceSessionEvents = {
   audio: (pcm: ArrayBuffer, sampleRate: number) => void;
   toolcall: (call: JarvisToolCall) => void;
   volume: (v: number) => void;
+  /** Voice activity score 0–1 when the provider exposes it */
+  vad: (score: number) => void;
 };
 
 export type VoiceSession = {

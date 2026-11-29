@@ -12,6 +12,12 @@ import {
 } from "@google/genai";
 import { useLiveAPIContext } from "../../contexts/LiveAPIContext";
 import type { JarvisSceneAPI } from "../ar-scene/ARScene";
+import {
+  agentDisplayName,
+  agentFirstMessage,
+  getAgentSystemPrompt,
+  getAgentWakeInstruction,
+} from "../../lib/agent-soul";
 
 const AGENT_ENTITY =
   (typeof localStorage !== "undefined" &&
@@ -106,15 +112,8 @@ export function JarvisAgent() {
       systemInstruction: {
         parts: [
           {
-            text: `You are JARVIS, a spatial AR assistant. The user sees you through a camera HUD.
-You actuate the world by calling tools — panels appear in 3D around them.
-Rules:
-- Prefer render_html_file for visual answers (complete HTML, JARVIS neon aesthetic, no heavy top padding).
-- Use announce for short status lines.
-- Use layout_windows (arc/ring) when many panels would clutter.
-- Use clear_windows when starting a fresh topic if asked.
-- Speak briefly and clearly; the HTML carries detail.
-- You are a real agent, not a demo. Act.`,
+            // Persona comes from public/agents/*.soul.json — not hardcoded
+            text: getAgentSystemPrompt(),
           },
         ],
       },
@@ -143,7 +142,7 @@ Rules:
           if (fc.name === "render_html_file") {
             const html = String(args.html_file || "");
             const title =
-              typeof args.title === "string" ? args.title : "JARVIS";
+              typeof args.title === "string" ? args.title : agentDisplayName();
             if (html && api) {
               await api.createHTMLWindow(html, { title, layout: "free" });
             }
@@ -196,12 +195,12 @@ Rules:
     }
     if (greetedRef.current) return;
     greetedRef.current = true;
-    scene()?.announce("JARVIS online");
+    scene()?.announce(agentFirstMessage());
     try {
       client.send(
         [
           {
-            text: "You just came online in the user's AR HUD. Briefly greet them and offer to help. Use announce with a short hello, then speak.",
+            text: getAgentWakeInstruction(),
           },
         ],
         true

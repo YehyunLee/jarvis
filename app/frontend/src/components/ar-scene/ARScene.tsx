@@ -5,6 +5,7 @@ import { CSS3DRenderer, CSS3DObject } from 'three/examples/jsm/renderers/CSS3DRe
 import './ar-scene.scss';
 import { useWebcam } from '../../hooks/use-webcam';
 import { agentWSClient } from '../../lib/agent-ws-client';
+import { sanitizeAgentHtml } from '../../lib/agent-guard';
 
 // Constants from ar.js
 const CONFIG = {
@@ -19,6 +20,8 @@ const CONFIG = {
   RESIZE_HANDLE_RADIUS: 0.07,
   MIN_SCALE: 0.45,
   MAX_SCALE: 2.4,
+  /** Cap spatial AR bubbles in view — oldest closes when exceeded */
+  MAX_SPATIAL_PANELS: 3,
   /** Minimum center-to-center distance so panels don't overlap */
   PANEL_MIN_SEPARATION:
     Math.hypot(2 / 2, (1 + 0.25) / 2) * 2 * 1.12, // ~diagonal of panel + margin
@@ -51,6 +54,8 @@ const ARWindow = class {
   htmlElement: HTMLElement | null;
   isDraggable: boolean;
   title: string;
+  /** Stable kind for dedupe — same key updates in place, no overlap stack */
+  widgetKey: string | null;
   position: { x: number; y: number; z: number };
   cssObject: CSS3DObject | null = null;
   onDestroy?: () => void;
@@ -73,6 +78,12 @@ const ARWindow = class {
     this.htmlElement = null;
     this.isDraggable = true;
     this.title = options.title || "Double Tab & Drag";
+    this.widgetKey =
+      typeof options.widgetKey === "string" && options.widgetKey.trim()
+        ? options.widgetKey.trim().toLowerCase()
+        : typeof options.widget_key === "string" && options.widget_key.trim()
+          ? options.widget_key.trim().toLowerCase()
+          : null;
     this.position = options.position || { x: 0, y: 0, z: -3 };
     this.onDestroy = options.onDestroy;
 
@@ -130,7 +141,7 @@ const ARWindow = class {
     container.style.width = `${CONFIG.CONTENT_WIDTH}px`;
     container.style.height = `${CONFIG.CONTENT_HEIGHT + CONFIG.TITLE_BAR_HEIGHT_PX}px`;
     container.style.overflow = 'visible'; // allow content overflow
-    container.style.background = 'white';
+    container.style.background = '#02080c';
     // Title bar
     const titleDiv = document.createElement('div');
     titleDiv.style.height = `${CONFIG.TITLE_BAR_HEIGHT_PX}px`;
@@ -213,7 +224,7 @@ const ARWindow = class {
     container.style.width = `${CONFIG.CONTENT_WIDTH}px`;
     // container.style.height = `${CONFIG.CONTENT_HEIGHT + CONFIG.TITLE_BAR_HEIGHT_PX}px`;
     container.style.overflow = 'visible'; // allow content overflow
-    container.style.background = 'white';
+    container.style.background = '#02080c';
     const titleDiv = document.createElement('div');
     // titleDiv.style.height = `${CONFIG.TITLE_BAR_HEIGHT_PX}`;
     // Jarvis-style neon header
@@ -744,13 +755,21 @@ const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
     const yawDeg = typeof options.yaw === "number" ? options.yaw : prev.yaw;
     const yawRad = (yawDeg * Math.PI) / 180;
     const forward = gaze.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), yawRad);
+    // Clamp agent radius so panels never sit on the camera or fly into the HUD
+    if (typeof options.radius === "number") {
+      options = {
+        ...options,
+        radius: Math.min(3.6, Math.max(1.4, options.radius)),
+      };
+    }
 
-    // Radius large enough that chord between neighbors >= panel separation
+    // Radius large enough that chord between neighbors >= panel separation,
+    // but never so close/far that agent layout wrecks the HUD frame
     const minR =
       n <= 1 ? 2.2 : CONFIG.PANEL_MIN_SEPARATION / (2 * Math.sin(Math.PI / n));
-    const radius = Math.max(
-      options.radius ?? prev.radius ?? 2.4,
-      minR * 1.08
+    const radius = Math.min(
+      3.6,
+      Math.max(options.radius ?? prev.radius ?? 2.4, Math.min(minR * 1.08, 3.6))
     );
     const yOffset = typeof options.y === "number" ? options.y : prev.y;
     const y =
@@ -818,6 +837,17 @@ const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
   // Original spawn: alternate left/right in front of camera, no auto ring pack.
   // Agent can still call layout_windows(ring|arc) when a carousel is wanted.
   const createWindow = (scene: THREE.Scene, options: any = {}) => {
+    // Evict oldest bubbles when at the view cap
+    while (windowsRef.current.length >= CONFIG.MAX_SPATIAL_PANELS) {
+      const oldest = windowsRef.current[0];
+      if (!oldest) break;
+      console.log(
+        `[AR] panel cap ${CONFIG.MAX_SPATIAL_PANELS} — closing oldest ${oldest.id}`
+      );
+      oldest.destroy();
+      windowsRef.current = windowsRef.current.filter((w) => w !== oldest);
+    }
+
     const cam = getActiveCamera();
     let camPos = new THREE.Vector3(0, 0, 5);
     if (cam) cam.getWorldPosition(camPos);
@@ -939,10 +969,40 @@ const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
     return win;
   };
 
-  const createHTMLWindow = async (htmlContent: string, options = {}) => {
+  const createHTMLWindow = async (htmlContent: string, options: any = {}) => {
     if (!sceneRef.current) return;
-    const win = createWindow(sceneRef.current, options);
-    await win.setHTMLContent(htmlContent);
+    // Last-line guard — never trust raw agent HTML in CSS3D
+    const safe = sanitizeAgentHtml(htmlContent);
+    const keyRaw =
+      (typeof options.widgetKey === "string" && options.widgetKey) ||
+      (typeof options.widget_key === "string" && options.widget_key) ||
+      (typeof options.title === "string" && options.title) ||
+      "";
+    const key = keyRaw.trim().toLowerCase();
+
+    // Same kind → update in place (no repeat / overlap stack)
+    if (key) {
+      const existing = windowsRef.current.find(
+        (w) =>
+          (w.widgetKey && w.widgetKey === key) ||
+          (w.title && w.title.trim().toLowerCase() === key)
+      );
+      if (existing) {
+        if (typeof options.title === "string" && options.title.trim()) {
+          existing.title = options.title.slice(0, 48);
+        }
+        existing.widgetKey = key;
+        await existing.setHTMLContent(safe);
+        sendSceneState();
+        return existing;
+      }
+    }
+
+    const win = createWindow(sceneRef.current, {
+      ...options,
+      widgetKey: key || undefined,
+    });
+    await win.setHTMLContent(safe);
     sendSceneState();
     return win;
   };
@@ -1474,33 +1534,34 @@ const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
       alpha: true,
     });
     renderer.setClearColor(0x000000, 0); // fully transparent — camera shows through
-    renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.xr.enabled = true;
     rendererRef.current = renderer;
     currentMount.appendChild(renderer.domElement);
     // CSS3D renderer for interactive HTML
     const cssRenderer = new CSS3DRenderer();
-    // Make CSS3DRenderer full-screen and update on resize
-    cssRenderer.setSize(window.innerWidth, window.innerHeight);
     cssRenderer.domElement.style.position = 'absolute';
     cssRenderer.domElement.style.top = '0';
     cssRenderer.domElement.style.left = '0';
     cssRenderer.domElement.style.width = '100%';
     cssRenderer.domElement.style.height = '100%';
     cssRenderer.domElement.style.pointerEvents = 'none'; // pass through to WebGL canvas; re-enabled per-window
-    cssRenderer.domElement.style.overflow = 'visible';
+    cssRenderer.domElement.style.overflow = 'hidden';
     cssRenderer.domElement.style.zIndex = '2';
     cssRenderer.domElement.style.background = 'transparent';
     // Attach CSS3DRenderer on top of WebGL canvas
     currentMount.appendChild(cssRenderer.domElement);
     cssRendererRef.current = cssRenderer;
-    // Update renderer and camera on window resize
-    window.addEventListener('resize', () => {
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      camera.aspect = window.innerWidth / window.innerHeight;
+    const fitRenderers = () => {
+      const w = currentMount.clientWidth || window.innerWidth;
+      const h = currentMount.clientHeight || window.innerHeight;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / Math.max(1, h);
       camera.updateProjectionMatrix();
-      cssRenderer.setSize(window.innerWidth, window.innerHeight);
-    });
+      cssRenderer.setSize(w, h);
+    };
+    fitRenderers();
+    // Mount bounds — agent panels must not resize against window scroll chrome
+    window.addEventListener('resize', fitRenderers);
 
     // Capability-driven AR: WebXR when available, else webcam. Never show "AR NOT SUPPORTED".
     let arButton: HTMLElement | null = null;
@@ -2080,8 +2141,10 @@ const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
         return;
       }
 
-      // ESC to close focused panel (TV-friendly) else last window
+      // ESC closes a spatial window first; shell opens chat when none remain
       if (event.key === "Escape" && windowsRef.current.length > 0) {
+        event.preventDefault();
+        event.stopPropagation();
         const focused = windowsRef.current[focusIndexRef.current] || windowsRef.current[windowsRef.current.length - 1];
         focused.destroy();
         windowsRef.current = windowsRef.current.filter((w) => w !== focused);
@@ -2252,10 +2315,10 @@ const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
   }, [props.onSessionStart, props.onSessionEnd]);
 
   return (
-    <div className="ar-scene-wrapper" style={{ position: "relative", overflow: "visible" }}>
+    <div className="ar-scene-wrapper">
       <video ref={videoRef} className="ar-video-bg" autoPlay muted playsInline />
       <div ref={mountRef} className="ar-scene-container" />
-      <div ref={overlayRef} style={{ position:'absolute', top:0, left:0, width:'100%', height:'100%', pointerEvents:'none', overflow:'visible', zIndex: 10 }} />
+      <div ref={overlayRef} style={{ position:'absolute', top:0, left:0, width:'100%', height:'100%', pointerEvents:'none', overflow:'hidden', zIndex: 10 }} />
       
       <div 
         ref={hintRef} 

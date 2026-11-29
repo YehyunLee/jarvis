@@ -1,0 +1,21 @@
+{
+  "name": "code_act",
+  "description": "Code-act on the operator host: measure real CPU usage, memory, or system stats, show an AR panel, and return a short spoken summary. Use whenever the user asks for CPU, RAM, load, or host stats. Do not invent numbers.",
+  "type": "client",
+  "expects_response": true,
+  "response_timeout_secs": 20,
+  "parameters": {
+    "type": "object",
+    "description": "Host query",
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "What to measure, e.g. \"cpu usage\", \"memory\", \"system stats\""
+      }
+    },
+    "required": ["query"]
+  },
+  "dynamic_variables": {
+    "dynamic_variable_placeholders": {}
+  }
+}

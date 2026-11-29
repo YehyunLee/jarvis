@@ -20,12 +20,32 @@ function vec3(raw = {}) {
   };
 }
 
+function defaultHud() {
+  return {
+    reticle: false,
+    boxes: false,
+    minimap: false,
+    perception: false,
+    acquisition: false,
+    biometrics: false,
+    gauges: false,
+    sensor: false,
+    agent_log: false,
+    voice_log: false,
+    emotion_log: false,
+    tone_log: false,
+    threat: false,
+  };
+}
+
 function emptyState() {
   return {
     entities: [], // user | agent — participants in the world, not owners of it
     windows: [],
     surfaces: [],
     anchors: [],
+    /** Agent-owned HUD chrome — frontend mirrors this */
+    hud: defaultHud(),
     session_active: false,
     platform: null,
     last_updated: 0,
@@ -40,6 +60,7 @@ class WorldState {
   }
 
   toJSON() {
+    if (!this.state.hud) this.state.hud = defaultHud();
     return {
       ...this.state,
       summary: {
@@ -51,9 +72,48 @@ class WorldState {
         anchors: this.state.anchors.length,
         session_active: this.state.session_active,
         platform: this.state.platform,
+        hud: this.state.hud,
         last_updated: this.state.last_updated,
       },
     };
+  }
+
+  /**
+   * Agent toggles which HUD chrome the user sees.
+   */
+  setHud(patch = {}, byEntity) {
+    if (!this.state.hud) this.state.hud = defaultHud();
+    if (patch.clear === true) {
+      this.state.hud = defaultHud();
+      if (patch.agent_log === false) this.state.hud.agent_log = false;
+    } else {
+      const keys = [
+        "reticle",
+        "boxes",
+        "minimap",
+        "perception",
+        "acquisition",
+        "biometrics",
+        "gauges",
+        "sensor",
+        "agent_log",
+        "voice_log",
+        "emotion_log",
+        "tone_log",
+        "threat",
+      ];
+      for (const k of keys) {
+        if (typeof patch[k] === "boolean") this.state.hud[k] = patch[k];
+      }
+    }
+    this.touch("set_hud", byEntity);
+    this.save();
+    return { ...this.state.hud };
+  }
+
+  getHud() {
+    if (!this.state.hud) this.state.hud = defaultHud();
+    return { ...this.state.hud };
   }
 
   touch(mutationType, byEntity) {
@@ -74,6 +134,11 @@ class WorldState {
       const raw = JSON.parse(fs.readFileSync(STATE_PATH, "utf8"));
       this.state = { ...emptyState(), ...raw };
       if (!Array.isArray(this.state.entities)) this.state.entities = [];
+      if (!this.state.hud || typeof this.state.hud !== "object") {
+        this.state.hud = defaultHud();
+      } else {
+        this.state.hud = { ...defaultHud(), ...this.state.hud };
+      }
       // Connections don't survive process restart
       this.state.entities = this.state.entities.map((e) => ({ ...e, online: false }));
       console.log(

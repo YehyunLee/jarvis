@@ -1,7 +1,12 @@
 /**
- * Voice agent providers the user can pick for the wake orb.
- * Gemini Live is wired end-to-end; others store credentials and are ready for bridges.
+ * Voice agent providers — credentials & agent id come from JSON only
+ * (public/agents/credentials.json + active *.soul.json). No .env.
  */
+
+import {
+  getCatalogProvider,
+  getJsonVoiceCredentials,
+} from "./agent-soul";
 
 export type VoiceProviderId = "gemini" | "openai" | "elevenlabs" | "livekit";
 
@@ -10,7 +15,6 @@ export type VoiceCredentialField = {
   label: string;
   placeholder: string;
   secret?: boolean;
-  envFallback?: string;
 };
 
 export type VoiceProviderDef = {
@@ -29,14 +33,13 @@ export const VOICE_PROVIDERS: VoiceProviderDef[] = [
     label: "Gemini",
     short: "Gemini Live",
     blurb: "Google Gemini Live — mic in, voice + AR tools out.",
-    live: true, // wired
+    live: true,
     fields: [
       {
         key: "apiKey",
         label: "API key",
-        placeholder: "AIza… or VITE_GEMINI_API_KEY",
+        placeholder: "Set in public/agents/credentials.json → gemini.apiKey",
         secret: true,
-        envFallback: "VITE_GEMINI_API_KEY",
       },
     ],
   },
@@ -50,9 +53,8 @@ export const VOICE_PROVIDERS: VoiceProviderDef[] = [
       {
         key: "apiKey",
         label: "API key",
-        placeholder: "sk-… or VITE_OPENAI_API_KEY",
+        placeholder: "Set in credentials.json → openai.apiKey",
         secret: true,
-        envFallback: "VITE_OPENAI_API_KEY",
       },
       {
         key: "model",
@@ -65,21 +67,19 @@ export const VOICE_PROVIDERS: VoiceProviderDef[] = [
     id: "elevenlabs",
     label: "ElevenLabs",
     short: "Conv. AI",
-    blurb: "ElevenLabs Conversational AI — signed URL + client tools.",
+    blurb: "Soul JSON + credentials.json — persona, wake, voice, agent id.",
     live: true,
     fields: [
       {
         key: "apiKey",
         label: "API key",
-        placeholder: "xi-… or VITE_ELEVENLABS_API_KEY",
+        placeholder: "Set in credentials.json → elevenlabs.apiKey",
         secret: true,
-        envFallback: "VITE_ELEVENLABS_API_KEY",
       },
       {
         key: "agentId",
         label: "Agent ID",
-        placeholder: "agent_… or VITE_ELEVENLABS_AGENT_ID",
-        envFallback: "VITE_ELEVENLABS_AGENT_ID",
+        placeholder: "From active *.soul.json → elevenlabs.agent_id",
       },
     ],
   },
@@ -93,15 +93,13 @@ export const VOICE_PROVIDERS: VoiceProviderDef[] = [
       {
         key: "url",
         label: "Server URL",
-        placeholder: "wss://… or VITE_LIVEKIT_URL",
-        envFallback: "VITE_LIVEKIT_URL",
+        placeholder: "credentials.json → livekit.url",
       },
       {
         key: "token",
         label: "Access token",
-        placeholder: "eyJ… or VITE_LIVEKIT_TOKEN",
+        placeholder: "credentials.json → livekit.token",
         secret: true,
-        envFallback: "VITE_LIVEKIT_TOKEN",
       },
     ],
   },
@@ -110,22 +108,19 @@ export const VOICE_PROVIDERS: VoiceProviderDef[] = [
 const PROVIDER_KEY = "jarvis_voice_provider";
 const CREDS_PREFIX = "jarvis_voice_creds_";
 
-function env(name?: string): string {
-  if (!name) return "";
-  return (import.meta.env[name] as string | undefined)?.trim() || "";
-}
-
 export function getVoiceProviderDef(id: VoiceProviderId): VoiceProviderDef {
   return VOICE_PROVIDERS.find((p) => p.id === id) ?? VOICE_PROVIDERS[0];
 }
 
 export function readVoiceProvider(): VoiceProviderId {
-  if (typeof localStorage === "undefined") return "gemini";
+  if (typeof localStorage === "undefined") {
+    return getCatalogProvider();
+  }
   const raw = localStorage.getItem(PROVIDER_KEY);
   if (raw && VOICE_PROVIDERS.some((p) => p.id === raw)) {
     return raw as VoiceProviderId;
   }
-  return "gemini";
+  return getCatalogProvider();
 }
 
 export function writeVoiceProvider(id: VoiceProviderId) {
@@ -134,9 +129,13 @@ export function writeVoiceProvider(id: VoiceProviderId) {
 
 export type VoiceCredentials = Record<string, string>;
 
+/**
+ * Merge: JSON credentials (source of truth) → optional localStorage UI overrides.
+ * Agent id always from active soul JSON.
+ */
 export function readVoiceCredentials(id: VoiceProviderId): VoiceCredentials {
-  const def = getVoiceProviderDef(id);
-  const out: VoiceCredentials = {};
+  const fromJson = getJsonVoiceCredentials(id);
+  const out: VoiceCredentials = { ...fromJson };
 
   let stored: VoiceCredentials = {};
   if (typeof localStorage !== "undefined") {
@@ -148,17 +147,11 @@ export function readVoiceCredentials(id: VoiceProviderId): VoiceCredentials {
     }
   }
 
-  // Migrate legacy Gemini key
-  if (id === "gemini" && !stored.apiKey && typeof localStorage !== "undefined") {
-    const legacy = localStorage.getItem("jarvis_gemini_api_key")?.trim();
-    if (legacy) stored.apiKey = legacy;
+  // Fill any missing fields from localStorage (UI paste) — JSON wins when set
+  for (const [k, v] of Object.entries(stored)) {
+    if (!out[k]?.trim() && v?.trim()) out[k] = v.trim();
   }
 
-  for (const field of def.fields) {
-    const fromStore = stored[field.key]?.trim() || "";
-    const fromEnv = env(field.envFallback);
-    out[field.key] = fromStore || fromEnv;
-  }
   return out;
 }
 
@@ -169,22 +162,24 @@ export function writeVoiceCredentials(id: VoiceProviderId, creds: VoiceCredentia
     if (t) cleaned[k] = t;
   }
   localStorage.setItem(CREDS_PREFIX + id, JSON.stringify(cleaned));
-  if (id === "gemini") {
-    if (cleaned.apiKey) localStorage.setItem("jarvis_gemini_api_key", cleaned.apiKey);
-    else localStorage.removeItem("jarvis_gemini_api_key");
-  }
 }
 
 /** Required secrets present for wake */
-export function hasVoiceCredentials(id: VoiceProviderId, creds: VoiceCredentials): boolean {
+export function hasVoiceCredentials(
+  id: VoiceProviderId,
+  creds: VoiceCredentials
+): boolean {
   const def = getVoiceProviderDef(id);
   return def.fields
-    .filter((f) => f.secret || f.key === "apiKey" || f.key === "agentId" || f.key === "token" || f.key === "url")
-    .filter((f) => {
-      // optional model for openai
-      if (f.key === "model") return false;
-      return true;
-    })
+    .filter(
+      (f) =>
+        f.secret ||
+        f.key === "apiKey" ||
+        f.key === "agentId" ||
+        f.key === "token" ||
+        f.key === "url"
+    )
+    .filter((f) => f.key !== "model")
     .every((f) => Boolean(creds[f.key]?.trim()));
 }
 

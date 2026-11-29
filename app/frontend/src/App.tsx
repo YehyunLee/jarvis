@@ -1,12 +1,13 @@
-import React, { useRef, useState, useEffect, useCallback } from "react";
+import React, { useRef, useState, useEffect, useCallback, useMemo } from "react";
 import "./App.scss";
+import "./styles/jarvis-hud.scss";
 import ARScene, { ARSceneHandles } from "./components/ar-scene/ARScene";
 import { ToolExecutor } from "./components/tool-executor/ToolExecutor";
 import { ToolCall } from "./lib/tool-buffer";
 import { agentWSClient } from "./lib/agent-ws-client";
 import { StatusOrb } from "./components/status-orb/StatusOrb";
-import { AgentConfigPanel } from "./components/agent-config/AgentConfigPanel";
 import { VoiceAgentProvider } from "./contexts/VoiceAgentContext";
+import { AgentCatalogProvider, useAgentCatalog } from "./lib/agent-soul";
 import {
   hasVoiceCredentials,
   readVoiceCredentials,
@@ -16,6 +17,33 @@ import {
   type VoiceCredentials,
   type VoiceProviderId,
 } from "./lib/voice-providers";
+import {
+  clearHudChrome,
+  getHudChrome,
+  hudAgentLog,
+  setHudChrome,
+  updateSensor,
+} from "./lib/hud-bus";
+import {
+  useAcquisitionPanel,
+  useBiometricsPanel,
+  useGaugePanel,
+  useHudChrome,
+  usePerceptionPanel,
+  useSensorPanel,
+  useSpeechCaption,
+  useSystemReadout,
+} from "./hooks/use-hud-panels";
+import { HudSpeechCaption } from "./components/hud-speech-caption/HudSpeechCaption";
+import { HudDetectionBoxes } from "./components/hud-detection-boxes/HudDetectionBoxes";
+import { HudAcquisition } from "./components/hud-acquisition/HudAcquisition";
+import { HudSystemReadout } from "./components/hud-system-readout/HudSystemReadout";
+import { HudDraggable } from "./components/hud-draggable/HudDraggable";
+import {
+  startFocusTracker,
+  stopFocusTracker,
+} from "./lib/vision/focus-tracker";
+import { JarvisShell } from "./components/shell/JarvisShell";
 
 // ─── Error Boundary ───────────────────────────────────────────────────────────
 
@@ -181,149 +209,328 @@ function CameraMinimap({ stream, visible }: { stream: MediaStream | null; visibl
 
   return (
     <div
-      className="main-app-area"
-      style={{
-        position: "absolute",
-        bottom: 20,
-        right: 20,
-        zIndex: 25,
-        width: 220,
-        height: 165,
-        border: "2px solid #00FFEA",
-        borderRadius: 16,
-        overflow: "hidden",
-        boxShadow: "0 0 16px #00FFEA",
-        pointerEvents: "none",
-        display: visible ? "block" : "none",
-      }}
+      className="hud-float-layer"
+      style={{ display: visible ? "block" : "none" }}
+      aria-hidden={!visible}
     >
-      <video
-        ref={videoRef}
-        autoPlay
-        playsInline
-        muted
-        style={{
-          width: "100%",
-          height: "100%",
-          objectFit: "cover",
-          borderRadius: 14,
-        }}
-      />
+      <HudDraggable id="minimap" defaultPos={{ x: 72, y: 72 }}>
+        <div className="jarvis-minimap">
+          <div className="jarvis-minimap-frame" aria-hidden>
+            <span className="tl" />
+            <span className="tr" />
+            <span className="bl" />
+            <span className="br" />
+          </div>
+          <div className="jarvis-minimap-label">EGO · RGB</div>
+          <video ref={videoRef} autoPlay playsInline muted />
+        </div>
+      </HudDraggable>
     </div>
   );
 }
 
 type ActiveHUDProps = {
-  aimOn: boolean;
-  onToggleAim: () => void;
-  minimapOn: boolean;
-  onToggleMinimap: () => void;
-  configOpen: boolean;
-  onToggleConfig: () => void;
+  onOpenConfig: () => void;
   provider: VoiceProviderId;
+  credentials: VoiceCredentials;
   hasCredentials: boolean;
+  onProviderChange: (id: VoiceProviderId) => void;
+  onCredentialsChange: (creds: VoiceCredentials) => void;
+  cameraStream: MediaStream | null;
 };
 
 function ActiveHUD({
-  aimOn,
-  onToggleAim,
-  minimapOn,
-  onToggleMinimap,
-  configOpen,
-  onToggleConfig,
+  onOpenConfig,
   provider,
+  credentials,
   hasCredentials,
+  onProviderChange,
+  onCredentialsChange,
+  cameraStream,
 }: ActiveHUDProps) {
-  const [connected, setConnected] = useState(agentWSClient.isConnected());
+  const ticks = useMemo(
+    () => Array.from({ length: 11 }, (_, i) => 8 + i * 8),
+    []
+  );
+  const chrome = useHudChrome();
+  const { state: perception } = usePerceptionPanel();
+  const { state: acquisition } = useAcquisitionPanel();
+  const { state: sensor } = useSensorPanel();
+  const { state: gauges } = useGaugePanel();
+  const { state: biometrics } = useBiometricsPanel();
+  const systemReadout = useSystemReadout();
+  const speechCaption = useSpeechCaption();
+  const locked =
+    biometrics.faces > 0 ||
+    acquisition.match === "LOCK" ||
+    perception.track === "LOCK";
+
+  const candidates = useMemo(() => {
+    if (biometrics.faces <= 0) {
+      return [
+        { id: "SCAN…", score: "—", active: false },
+        { id: "NO SUBJ", score: "0.00", active: false },
+      ];
+    }
+    return [
+      {
+        id: biometrics.faceId,
+        score: (biometrics.confidence ?? 0.72).toFixed(2),
+        active: true,
+      },
+      {
+        id: "SUBJ-ALT",
+        score: Math.max(0.1, (biometrics.confidence ?? 0.72) - 0.18).toFixed(2),
+        active: false,
+      },
+      {
+        id: biometrics.pose !== "—" ? biometrics.pose : "POSE?",
+        score: Math.max(0.05, (biometrics.confidence ?? 0.5) - 0.3).toFixed(2),
+        active: false,
+      },
+    ];
+  }, [biometrics.faces, biometrics.faceId, biometrics.confidence, biometrics.pose]);
+
+  // Face detector → crosshair only (no mesh overlay)
+  useEffect(() => {
+    if (!cameraStream) {
+      stopFocusTracker();
+      return;
+    }
+    let cancelled = false;
+    startFocusTracker(cameraStream).catch((err) => {
+      if (!cancelled) console.warn("[focus]", err);
+    });
+    return () => {
+      cancelled = true;
+      stopFocusTracker();
+    };
+  }, [cameraStream]);
+
+  // Agent panels/logs stay closed until the user asks — never inherit stale chrome
+  useEffect(() => {
+    clearHudChrome();
+  }, []);
+
+  // B = toggle detection boxes mode
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) {
+        return;
+      }
+      if (e.key === "b" || e.key === "B") {
+        e.preventDefault();
+        const next = !getHudChrome().boxes;
+        setHudChrome({ boxes: next });
+        hudAgentLog(next ? "BOXES · ON" : "BOXES · OFF", "sys");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   useEffect(() => {
-    const id = setInterval(() => setConnected(agentWSClient.isConnected()), 1000);
-    return () => clearInterval(id);
-  }, []);
+    updateSensor(
+      {
+        sensor: chrome.minimap ? "RGB-D · PIP" : "RGB-D",
+        keys: hasCredentials ? "ARMED" : "NEED",
+        operator: "HITL",
+      },
+      { surface: false }
+    );
+  }, [chrome.minimap, hasCredentials]);
 
   return (
     <div
-      style={{
-        position: "absolute",
-        inset: 0,
-        zIndex: 20,
-        pointerEvents: "none",
-        fontFamily: 'Orbitron, "Space Mono", monospace',
-      }}
+      className={`jarvis-hud ${locked ? "locked" : ""} ${
+        chrome.threat ? "threat" : ""
+      }`}
     >
-      <div
-        style={{
-          position: "absolute",
-          top: 24,
-          left: 28,
-          display: "flex",
-          flexDirection: "column",
-          gap: 6,
-        }}
-      >
-        <div
-          style={{
-            fontSize: "0.7rem",
-            letterSpacing: "0.2em",
-            color: "#00ffea",
-            textShadow: "0 0 8px #00ffea",
-            opacity: 0.85,
-          }}
-        >
-          JARVIS <span style={{ color: "#ff00ea" }}>AR</span>
-        </div>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            fontSize: "0.55rem",
-            letterSpacing: "0.1em",
-            color: connected ? "#00ffea" : "#ff4444",
-          }}
-        >
-          <div
-            style={{
-              width: 8,
-              height: 8,
-              borderRadius: "50%",
-              background: connected ? "#00ffea" : "#ff4444",
-              boxShadow: `0 0 8px ${connected ? "#00ffea" : "#ff4444"}`,
-            }}
-          />
-          {connected ? "AGENT CONNECTED" : "DISCONNECTED"}
-        </div>
+      <div className="jarvis-hud-atmosphere" aria-hidden />
+      <div className="jarvis-hud-grid" aria-hidden />
+
+      <div className="jarvis-hud-corners" aria-hidden>
+        <span className="tl" />
+        <span className="tr" />
+        <span className="bl" />
+        <span className="br" />
       </div>
 
-      {aimOn && (
-        <div
-          style={{
-            position: "absolute",
-            top: "50%",
-            left: "50%",
-            transform: "translate(-50%, -50%)",
-          }}
-        >
-          <svg width="48" height="48" viewBox="0 0 48 48">
-            <line x1="24" y1="4" x2="24" y2="16" stroke="#00ffea" strokeWidth="1.5" opacity="0.75" />
-            <line x1="24" y1="32" x2="24" y2="44" stroke="#00ffea" strokeWidth="1.5" opacity="0.75" />
-            <line x1="4" y1="24" x2="16" y2="24" stroke="#00ffea" strokeWidth="1.5" opacity="0.75" />
-            <line x1="32" y1="24" x2="44" y2="24" stroke="#00ffea" strokeWidth="1.5" opacity="0.75" />
-            <circle cx="24" cy="24" r="5" fill="#00ffea" opacity="0.35" />
-            <circle cx="24" cy="24" r="2.5" fill="#00ffea" opacity="0.95" />
-          </svg>
+      <HudDraggable id="compass" defaultPos={{ x: 28, y: 2 }} className="hud-drag-compass">
+        <div className="jarvis-hud-compass" aria-hidden={false}>
+          <div className="ticks">
+            {Array.from({ length: 41 }, (_, i) => (
+              <i key={i} />
+            ))}
+          </div>
+          <span className="needle">
+            {chrome.threat ? "THREAT · HDG" : "HDG 000 · STAB"}
+            {locked ? " · LOCK" : ""}
+          </span>
         </div>
+      </HudDraggable>
+
+      {chrome.perception && (
+        <HudDraggable id="perception" defaultPos={{ x: 2, y: 8 }}>
+          <div className="jarvis-hud-perception show">
+            <div className="ph-rule">
+              <i />
+              <i />
+              <i />
+            </div>
+            <div className="ph-title">PERCEPTION</div>
+            <div className="ph-row">
+              <span>MODE</span>
+              <strong>{perception.mode}</strong>
+            </div>
+            <div className="ph-row">
+              <span>PIPELINE</span>
+              <strong>{perception.pipeline}</strong>
+            </div>
+            <div className="ph-row">
+              <span>FOV</span>
+              <strong>{perception.fov}</strong>
+            </div>
+            <div className="ph-row">
+              <span>FPS</span>
+              <strong>{perception.fps || "—"}</strong>
+            </div>
+            <div className={`ph-row ${perception.track === "IDLE" ? "warn" : ""}`}>
+              <span>TRACK</span>
+              <strong>{perception.track}</strong>
+            </div>
+            <div className="ph-row">
+              <span>FACES</span>
+              <strong>{perception.faces}</strong>
+            </div>
+            <div className="ph-row">
+              <span>EXPR</span>
+              <strong>{perception.expression}</strong>
+            </div>
+            <div className="ph-row">
+              <span>POSE</span>
+              <strong>{perception.pose}</strong>
+            </div>
+            <div className="ph-row">
+              <span>HITL</span>
+              <strong>{perception.hitl}</strong>
+            </div>
+          </div>
+        </HudDraggable>
+      )}
+
+      {chrome.biometrics && biometrics.faces > 0 && (
+        <HudDraggable id="biometrics" defaultPos={{ x: 38, y: 10 }}>
+          <div className="jarvis-hud-bio show">
+            <div className="bio-title">BIOMETRIC</div>
+            <div>
+              ID <strong>{biometrics.faceId}</strong>
+            </div>
+            <div>
+              EXPR <strong>{biometrics.expression}</strong>
+            </div>
+            <div>
+              POSE <strong>{biometrics.pose}</strong>
+            </div>
+            <div>
+              CONF{" "}
+              <strong>
+                {biometrics.confidence != null
+                  ? biometrics.confidence.toFixed(2)
+                  : "—"}
+              </strong>
+            </div>
+          </div>
+        </HudDraggable>
+      )}
+
+      {chrome.acquisition && (
+        <HudDraggable id="acquisition" defaultPos={{ x: 72, y: 8 }}>
+          <HudAcquisition
+            visible
+            scanMode={acquisition.scanMode}
+            sizeNote={acquisition.sizeNote}
+            fitProb={acquisition.fitProb}
+            priority={acquisition.priority}
+            defense={acquisition.defense}
+            match={acquisition.match}
+            candidates={candidates}
+          />
+        </HudDraggable>
+      )}
+
+      {systemReadout.visible && (
+        <HudDraggable id="system-tl" defaultPos={{ x: 2.5, y: 7 }}>
+          <HudSystemReadout state={systemReadout} />
+        </HudDraggable>
+      )}
+
+      {chrome.gauges && (
+        <>
+          <HudDraggable id="gauge-left" defaultPos={{ x: 1, y: 28 }}>
+            <div className="jarvis-hud-gauge left show">
+              <div className="rail" />
+              {ticks.map((t) => (
+                <span key={t} className="tick" style={{ top: `${t}%` }} />
+              ))}
+              <span className="marker" style={{ top: `${gauges.depthPct}%` }} />
+              <div className="layers">
+                <span>NEAR</span>
+                <span>MID</span>
+                <span>FAR</span>
+              </div>
+              <span className="readout">{gauges.depthLabel}</span>
+            </div>
+          </HudDraggable>
+          <HudDraggable id="gauge-right" defaultPos={{ x: 92, y: 28 }}>
+            <div className="jarvis-hud-gauge right show">
+              <div className="rail" />
+              {ticks.map((t) => (
+                <span key={t} className="tick" style={{ top: `${t}%` }} />
+              ))}
+              <span className="marker" style={{ top: `${gauges.loadPct}%` }} />
+              <span className="readout">{gauges.loadLabel}</span>
+            </div>
+          </HudDraggable>
+        </>
+      )}
+
+      {/* Caption / speaking status — HUD home only (stage parks on other pages) */}
+      <HudSpeechCaption state={speechCaption} />
+
+      {/* YOLO / face boxes — B toggles chrome.boxes */}
+      {cameraStream && chrome.boxes && <HudDetectionBoxes />}
+
+      {chrome.sensor && (
+        <HudDraggable id="sensor" defaultPos={{ x: 72, y: 68 }}>
+          <div className="jarvis-hud-feed show">
+            <div>
+              SENSOR <strong>{sensor.sensor}</strong>
+            </div>
+            <div>
+              OPERATOR <strong>{sensor.operator}</strong>
+            </div>
+            <div>
+              KEYS <strong>{sensor.keys}</strong>
+            </div>
+            {sensor.latencyMs != null && (
+              <div>
+                LAT <strong>{sensor.latencyMs}ms</strong>
+              </div>
+            )}
+          </div>
+        </HudDraggable>
       )}
 
       <StatusOrb
-        aimOn={aimOn}
-        onToggleAim={onToggleAim}
-        minimapOn={minimapOn}
-        onToggleMinimap={onToggleMinimap}
-        configOpen={configOpen}
-        onToggleConfig={onToggleConfig}
+        onOpenConfig={onOpenConfig}
         provider={provider}
+        credentials={credentials}
         hasCredentials={hasCredentials}
+        onProviderChange={onProviderChange}
+        onCredentialsChange={onCredentialsChange}
       />
     </div>
   );
@@ -342,41 +549,46 @@ function ARComponent({
 }) {
   const arSceneRef = useRef<ARSceneHandles>(null);
   const [started, setStarted] = useState(false);
-  const [screen, setScreen] = useState<"ar" | "settings">("ar");
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
-  const [aimOn, setAimOn] = useState(true);
-  const [minimapOn, setMinimapOn] = useState(true);
+  const [settingsTick, setSettingsTick] = useState(0);
+  const chrome = useHudChrome();
   const hasCredentials = hasVoiceCredentials(provider, credentials);
 
   const handleToolCall = (toolCall: ToolCall) => {
     console.log("[ARComponent] tool call:", toolCall);
   };
 
-  const openSettings = () => {
-    setCameraStream(null);
-    setScreen("settings");
-  };
-
-  const backToAr = () => setScreen("ar");
+  /** Open settings overlay — never tear down the HUD / camera */
+  const openSettings = () => setSettingsTick((n) => n + 1);
 
   return (
     <>
       <ToolExecutor onToolCall={handleToolCall} />
       {!started ? (
-        <LandingScreen onStart={() => setStarted(true)} />
-      ) : screen === "settings" ? (
-        <AgentConfigPanel
-          onBack={backToAr}
-          provider={provider}
-          onProviderChange={onProviderChange}
-          credentials={credentials}
-          onCredentialsChange={onCredentialsChange}
+        <LandingScreen
+          onStart={() => {
+            // Prime mic in the click gesture so browser wake-word can arm
+            void navigator.mediaDevices
+              ?.getUserMedia({ audio: true, video: false })
+              .then((s) => s.getTracks().forEach((t) => t.stop()))
+              .catch(() => {
+                /* wake-word will re-request */
+              });
+            setStarted(true);
+          }}
         />
       ) : (
-        <>
+        <JarvisShell
+          cameraStream={cameraStream}
+          provider={provider}
+          credentials={credentials}
+          onProviderChange={onProviderChange}
+          onCredentialsChange={onCredentialsChange}
+          openSettingsRequest={settingsTick}
+        >
           <ARScene
             ref={arSceneRef}
-            aimVisible={aimOn}
+            aimVisible={false}
             onSessionStart={() => {}}
             onSessionEnd={() => {
               setCameraStream(null);
@@ -385,27 +597,33 @@ function ARComponent({
             onCameraStream={setCameraStream}
           />
           <ActiveHUD
-            aimOn={aimOn}
-            onToggleAim={() => setAimOn((v) => !v)}
-            minimapOn={minimapOn}
-            onToggleMinimap={() => setMinimapOn((v) => !v)}
-            configOpen={false}
-            onToggleConfig={openSettings}
+            onOpenConfig={openSettings}
             provider={provider}
+            credentials={credentials}
             hasCredentials={hasCredentials}
+            onProviderChange={onProviderChange}
+            onCredentialsChange={onCredentialsChange}
+            cameraStream={cameraStream}
           />
-          <CameraMinimap stream={cameraStream} visible={minimapOn} />
-        </>
+          <CameraMinimap stream={cameraStream} visible={chrome.minimap} />
+        </JarvisShell>
       )}
     </>
   );
 }
 
-function App() {
+function AppWithVoice() {
+  const { ready, activeId } = useAgentCatalog();
   const [provider, setProvider] = useState<VoiceProviderId>(readVoiceProvider);
-  const [credentials, setCredentials] = useState<VoiceCredentials>(() =>
-    readVoiceCredentials(readVoiceProvider())
-  );
+  const [credentials, setCredentials] = useState<VoiceCredentials>({});
+
+  // Credentials/agent id live in JSON — only available after catalog load
+  useEffect(() => {
+    if (!ready) return;
+    const id = readVoiceProvider();
+    setProvider(id);
+    setCredentials(readVoiceCredentials(id));
+  }, [ready, activeId]);
 
   const onProviderChange = useCallback((id: VoiceProviderId) => {
     writeVoiceProvider(id);
@@ -421,23 +639,25 @@ function App() {
     [provider]
   );
 
-  const credKey = JSON.stringify(credentials);
+  return (
+    <VoiceAgentProvider provider={provider} credentials={credentials}>
+      <ARComponent
+        provider={provider}
+        onProviderChange={onProviderChange}
+        credentials={credentials}
+        onCredentialsChange={onCredentialsChange}
+      />
+    </VoiceAgentProvider>
+  );
+}
 
+function App() {
   return (
     <div className="App">
       <ErrorBoundary>
-        <VoiceAgentProvider
-          key={`${provider}-${credKey}`}
-          provider={provider}
-          credentials={credentials}
-        >
-          <ARComponent
-            provider={provider}
-            onProviderChange={onProviderChange}
-            credentials={credentials}
-            onCredentialsChange={onCredentialsChange}
-          />
-        </VoiceAgentProvider>
+        <AgentCatalogProvider>
+          <AppWithVoice />
+        </AgentCatalogProvider>
       </ErrorBoundary>
     </div>
   );

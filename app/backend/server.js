@@ -15,6 +15,14 @@ const http = require("http");
 const ToolQueue = require("./queue");
 const { WorldState } = require("./world-state");
 const { attachOpenAIVoiceProxy } = require("./voice-openai-proxy");
+const { collectMetrics, runCodeAct } = require("./host-metrics");
+const {
+  listWidgets,
+  getWidget,
+  getActiveWidget,
+  clearActiveWidget,
+} = require("./agent-widgets");
+const { panelHtml, createSpatialWidget } = require("./spatial-widgets");
 
 const PORT = process.env.AGENT_PORT || 3001;
 
@@ -26,11 +34,18 @@ const availableTools = [
   {
     name: "render_html_file",
     description:
-      "Render HTML in a spatial panel (AR or Browser/TV). Default layout=arc. Presets: weather|news|stats|help|calendar.",
+      "Render a spatial panel. Prefer panel= preset (OOP widgets: weather|news|stats|help|calendar|clock|notes). Same panel kind replaces itself — no duplicates/overlap. Default layout=arc.",
     parameters: {
       html_file: { type: "string" },
       title: { type: "string" },
-      panel: { type: "string", description: "weather|news|stats|help|calendar" },
+      panel: {
+        type: "string",
+        description: "weather|news|stats|help|calendar|clock|notes",
+      },
+      widget_key: {
+        type: "string",
+        description: "Stable id for dedupe; defaults to panel kind or title",
+      },
       layout: { type: "string", description: "free (default spawn)|arc|ring" },
       radius: { type: "number" },
       yaw: { type: "number" },
@@ -159,6 +174,30 @@ const availableTools = [
     description: "Clear all spatial panels",
     parameters: {},
   },
+  {
+    name: "set_hud",
+    description:
+      "Toggle HUD chrome visibility. The agent alone decides what the operator sees. Pass clear:true to hide chrome. Keep sparse (usually ≤2 panels).",
+    parameters: {
+      clear: { type: "boolean" },
+      reticle: { type: "boolean", description: "Deprecated — use boxes" },
+      boxes: {
+        type: "boolean",
+        description: "Show YOLO / face detection boxes on ego cam",
+      },
+      minimap: { type: "boolean", description: "Ego camera PIP" },
+      perception: { type: "boolean" },
+      acquisition: { type: "boolean" },
+      biometrics: { type: "boolean" },
+      gauges: { type: "boolean" },
+      sensor: { type: "boolean" },
+      agent_log: { type: "boolean", description: "System / tool evidence" },
+      voice_log: { type: "boolean", description: "Voice chat transcript window" },
+      emotion_log: { type: "boolean", description: "Facial / emotion log" },
+      tone_log: { type: "boolean", description: "Voice tone / affect log" },
+      threat: { type: "boolean", description: "Red Terminator threat wash — rare" },
+    },
+  },
 ];
 
 function broadcast(message) {
@@ -191,97 +230,8 @@ function sendToClient(ws, message) {
   }
 }
 
-const PANEL_HTML = {
-  weather: `
-    <html><head><style>
-      body { background: linear-gradient(135deg, #0a0a14, #1a0033); color: #00ffea;
-             font-family: 'Space Mono', monospace; padding: 20px; margin: 0; }
-      h1 { text-shadow: 0 0 10px #00ffea; font-size: 1.5rem; }
-      .temp { font-size: 3rem; color: #ff00ea; text-shadow: 0 0 20px #ff00ea; }
-      .row { display: flex; gap: 20px; margin-top: 15px; }
-      .stat { background: rgba(0,255,234,0.1); border: 1px solid #00ffea;
-              border-radius: 8px; padding: 10px; flex: 1; text-align: center; }
-    </style></head><body>
-      <h1>WEATHER</h1>
-      <div class="temp">22°C</div>
-      <p>Partly Cloudy · Toronto, ON</p>
-      <div class="row">
-        <div class="stat">Humidity<br><strong>65%</strong></div>
-        <div class="stat">Wind<br><strong>12 km/h</strong></div>
-        <div class="stat">Sunrise<br><strong>6:42 AM</strong></div>
-      </div>
-    </body></html>`,
-  news: `
-    <html><head><style>
-      body { background: #0a0a14; color: #00ffea;
-             font-family: 'Space Mono', monospace; padding: 15px; margin: 0; }
-      h1 { color: #ff00ea; text-shadow: 0 0 10px #ff00ea; font-size: 1.2rem; }
-      .item { border-left: 3px solid #00ffea; padding: 8px 12px; margin: 10px 0;
-              background: rgba(0,255,234,0.05); }
-      .item h3 { margin: 0 0 4px 0; font-size: 0.9rem; color: #fff; }
-      .item p { margin: 0; font-size: 0.75rem; opacity: 0.6; }
-    </style></head><body>
-      <h1>LIVE NEWS</h1>
-      <div class="item"><h3>AI Breakthrough Surpasses Human Benchmarks</h3><p>2 min ago · Technology</p></div>
-      <div class="item"><h3>Space Mission Deploys Telescope Array</h3><p>15 min ago · Science</p></div>
-      <div class="item"><h3>Markets React to Economic Summit</h3><p>1 hr ago · Finance</p></div>
-    </body></html>`,
-  stats: `
-    <html><head><style>
-      body { background: #0a0a14; color: #00ffea;
-             font-family: 'Space Mono', monospace; padding: 15px; margin: 0; }
-      h1 { font-size: 1.2rem; text-shadow: 0 0 10px #00ffea; }
-      .bar-row { margin: 8px 0; }
-      .label { font-size: 0.75rem; margin-bottom: 3px; }
-      .bar { height: 20px; background: linear-gradient(90deg, #00ffea, #ff00ea);
-             border-radius: 4px; box-shadow: 0 0 8px #00ffea; }
-      .val { font-size: 0.7rem; opacity: 0.7; margin-top: 2px; }
-    </style></head><body>
-      <h1>SYSTEM STATS</h1>
-      <div class="bar-row"><div class="label">CPU</div>
-        <div class="bar" style="width:72%"></div><div class="val">72%</div></div>
-      <div class="bar-row"><div class="label">Memory</div>
-        <div class="bar" style="width:58%"></div><div class="val">9.3GB / 16GB</div></div>
-      <div class="bar-row"><div class="label">GPU</div>
-        <div class="bar" style="width:45%"></div><div class="val">45%</div></div>
-    </body></html>`,
-  help: `
-    <html><head><style>
-      body { margin:0; padding:28px; background:#0b1220; color:#e8fff9;
-             font-family: Georgia, "Times New Roman", serif; }
-      h1 { font-size:1.8rem; color:#00ffea; margin:0 0 16px; }
-      li { font-size:1.25rem; line-height:1.6; margin:10px 0; }
-      .tip { margin-top:20px; font-size:1.15rem; color:#9ae6ff; }
-    </style></head><body>
-      <h1>How to use JARVIS</h1>
-      <ul>
-        <li>← →  Spin the panels</li>
-        <li>↑ ↓  Choose a panel</li>
-        <li>Enter  Hear / see the title</li>
-        <li>Esc  Close the focused panel</li>
-        <li>+ / −  Make text bigger or smaller</li>
-      </ul>
-      <p class="tip">Works on phones, computers, and smart TVs in Browser mode.</p>
-    </body></html>`,
-  calendar: `
-    <html><head><style>
-      body { margin:0; padding:28px; background:#0b1220; color:#e8fff9;
-             font-family: Georgia, "Times New Roman", serif; }
-      h1 { font-size:1.8rem; color:#00ffea; margin:0 0 12px; }
-      .day { font-size:1.35rem; margin:14px 0; padding:12px 14px;
-             background:rgba(0,255,234,0.08); border-left:4px solid #00ffea; }
-      .when { color:#9ae6ff; font-size:1.1rem; }
-    </style></head><body>
-      <h1>Today</h1>
-      <div class="day"><div class="when">9:00 AM</div>Morning medication</div>
-      <div class="day"><div class="when">12:30 PM</div>Lunch with family</div>
-      <div class="day"><div class="when">3:00 PM</div>Doctor reminder call</div>
-      <div class="day"><div class="when">7:00 PM</div>Evening news</div>
-    </body></html>`,
-};
-
 function mockParagraphHtml() {
-  return PANEL_HTML.weather;
+  return panelHtml("weather");
 }
 
 function readJsonBody(req) {
@@ -370,6 +320,67 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (req.method === "GET" && url.pathname === "/host/metrics") {
+    try {
+      const metrics = await collectMetrics();
+      json(res, 200, { ok: true, metrics });
+    } catch (err) {
+      json(res, 500, { ok: false, error: err.message || "metrics failed" });
+    }
+    return;
+  }
+
+  // Code-act: write widget as code, save under agent data/widgets/, return html
+  if (req.method === "POST" && url.pathname === "/host/code_act") {
+    const body = await readJsonBody(req);
+    try {
+      const result = await runCodeAct(
+        body.query || body.intent || body.action || "system",
+        { save: body.save !== false }
+      );
+      // Mirror active widget into world mutation trail
+      if (result.widget?.id) {
+        world.touch("code_act_widget", body.by_entity || "agent");
+        world.save();
+      }
+      json(res, 200, result);
+    } catch (err) {
+      json(res, 500, { ok: false, error: err.message || "code_act failed" });
+    }
+    return;
+  }
+
+  // Agent-saved widgets (written as code)
+  if (req.method === "GET" && url.pathname === "/host/widgets") {
+    json(res, 200, { ok: true, ...listWidgets() });
+    return;
+  }
+
+  if (req.method === "GET" && url.pathname === "/host/widgets/active") {
+    const w = getActiveWidget();
+    json(res, 200, { ok: true, widget: w });
+    return;
+  }
+
+  const widgetMatch = url.pathname.match(/^\/host\/widgets\/([^/]+)$/);
+  if (req.method === "GET" && widgetMatch) {
+    const w = getWidget(decodeURIComponent(widgetMatch[1]));
+    if (!w) {
+      json(res, 404, { ok: false, error: "widget not found" });
+      return;
+    }
+    json(res, 200, { ok: true, widget: w });
+    return;
+  }
+
+  if (req.method === "DELETE" && url.pathname === "/host/widgets/active") {
+    clearActiveWidget();
+    world.touch("code_act_widget_clear", "agent");
+    world.save();
+    json(res, 200, { ok: true });
+    return;
+  }
+
   if (req.method === "GET" && url.pathname === "/world") {
     json(res, 200, world.toJSON());
     return;
@@ -426,13 +437,22 @@ const server = http.createServer(async (req, res) => {
     });
     const args = { ...(body.args || {}) };
     if (body.name === "render_html_file") {
-      if (args.panel && PANEL_HTML[args.panel]) {
-        args.html_file = PANEL_HTML[args.panel];
-        args.title = args.title || String(args.panel).toUpperCase();
+      if (args.panel) {
+        const html = panelHtml(String(args.panel));
+        if (html) {
+          const w = createSpatialWidget(String(args.panel));
+          args.html_file = html;
+          args.title = args.title || w?.title || String(args.panel).toUpperCase();
+          args.widget_key = args.widget_key || w?.kind || String(args.panel);
+        }
       } else if (!args.html_file) {
         args.html_file = mockParagraphHtml();
         args.title = args.title || "Weather";
       }
+    }
+    // Backend owns HUD chrome — persist before fan-out to the user entity
+    if (body.name === "set_hud") {
+      world.setHud(args, entityId);
     }
     sendToolCall(
       {
@@ -447,6 +467,7 @@ const server = http.createServer(async (req, res) => {
       ok: true,
       entity_id: entityId,
       tool: body.name,
+      hud: body.name === "set_hud" ? world.getHud() : undefined,
       world: world.toJSON().summary,
     });
     return;

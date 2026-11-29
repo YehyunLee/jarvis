@@ -1,0 +1,39 @@
+/**
+ * JARVIS × Terminator hybrid tokens.
+ *
+ * JARVIS (assistive shell): cyan hairlines, Mark II dock, glass panels.
+ * Terminator (perception): sparse lock, magenta acquisition, machine evidence.
+ * Magenta = LOCK / FACE only. Red reserved for optional threat mode.
+ */
+
+:root {
+  --jarvis-cyan: #00fff7;
+  --jarvis-cyan-hot: #7dfff8;
+  --jarvis-cyan-dim: rgba(0, 255, 247, 0.35);
+  --jarvis-cyan-glow: rgba(0, 255, 247, 0.5);
+  --jarvis-magenta: #ff2bd6;
+  --jarvis-magenta-glow: rgba(255, 43, 214, 0.45);
+  --jarvis-amber: #ffb347;
+  --jarvis-threat: #ff3c3c;
+  --jarvis-void: #02060c;
+  --jarvis-panel: rgba(0, 20, 32, 0.42);
+  --jarvis-panel-solid: rgba(4, 14, 24, 0.72);
+  --jarvis-line: rgba(0, 255, 247, 0.55);
+  --jarvis-line-soft: rgba(0, 255, 247, 0.22);
+  --jarvis-text: #e8fff9;
+  --jarvis-text-dim: rgba(200, 255, 250, 0.58);
+  --jarvis-font: "Orbitron", "Space Mono", ui-monospace, monospace;
+  --jarvis-mono: "Space Mono", ui-monospace, monospace;
+  --jarvis-widget: 52px;
+  /* Mark II chamfer — 45° cut corners */
+  --jarvis-chamfer: polygon(
+    0 8px,
+    8px 0,
+    calc(100% - 8px) 0,
+    100% 8px,
+    100% calc(100% - 8px),
+    calc(100% - 8px) 100%,
+    8px 100%,
+    0 calc(100% - 8px)
+  );
+}

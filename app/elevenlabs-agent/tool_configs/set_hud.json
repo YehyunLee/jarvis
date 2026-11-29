@@ -1,0 +1,71 @@
+{
+  "name": "set_hud",
+  "description": "Toggle HUD chrome. Everything is OFF by default — only enable panels/logs when the user asks. Keep sparse (≤2 chrome, ≤2 logs). Pass clear:true to hide everything.",
+  "type": "client",
+  "expects_response": true,
+  "response_timeout_secs": 15,
+  "parameters": {
+    "type": "object",
+    "description": "HUD chrome flags",
+    "properties": {
+      "clear": {
+        "type": "boolean",
+        "description": "Hide all chrome and all log windows"
+      },
+      "reticle": {
+        "type": "boolean",
+        "description": "Show AI focus crosshair (moves with focus_x/y or vision)"
+      },
+      "focus_x": {
+        "type": "number",
+        "description": "AI focus X % of view (0=left 100=right)"
+      },
+      "focus_y": {
+        "type": "number",
+        "description": "AI focus Y % of view (0=top 100=bottom)"
+      },
+      "focus_label": {
+        "type": "string",
+        "description": "Short label under crosshair"
+      },
+      "minimap": {
+        "type": "boolean",
+        "description": "Ego camera PIP"
+      },
+      "perception": { "type": "boolean", "description": "Perception panel" },
+      "acquisition": {
+        "type": "boolean",
+        "description": "T-800 Terminator acquisition display — off unless user asks"
+      },
+      "biometrics": {
+        "type": "boolean",
+        "description": "Face / pose lock card"
+      },
+      "gauges": { "type": "boolean", "description": "Depth / bio side rails" },
+      "sensor": { "type": "boolean", "description": "Sensor feed strip" },
+      "agent_log": {
+        "type": "boolean",
+        "description": "System / tool evidence log (not chat)"
+      },
+      "voice_log": {
+        "type": "boolean",
+        "description": "Voice chat transcript window"
+      },
+      "emotion_log": {
+        "type": "boolean",
+        "description": "Facial / expression evidence log"
+      },
+      "tone_log": {
+        "type": "boolean",
+        "description": "Voice tone / affect recognition log"
+      },
+      "threat": {
+        "type": "boolean",
+        "description": "Red Terminator threat wash — rare"
+      }
+    }
+  },
+  "dynamic_variables": {
+    "dynamic_variable_placeholders": {}
+  }
+}

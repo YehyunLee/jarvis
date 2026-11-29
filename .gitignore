@@ -5,5 +5,8 @@ __pycache__/
 *.pyc
 .env
 .env.*
+app/frontend/public/agents/credentials.json
+app/agents/credentials.json
 app/backend/data/
+app/vision-yolo/data/
 .DS_Store

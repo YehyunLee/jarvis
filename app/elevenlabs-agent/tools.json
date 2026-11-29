@@ -1,0 +1,34 @@
+{
+    "tools": [
+        {
+            "type": "client",
+            "config": "tool_configs/set_hud.json",
+            "id": "tool_4701m8j98rjdepyr943n35bt34v8"
+        },
+        {
+            "type": "client",
+            "config": "tool_configs/render_html_file.json",
+            "id": "tool_6101m8j98wf4fc1s57wfb175x0pn"
+        },
+        {
+            "type": "client",
+            "config": "tool_configs/layout_windows.json",
+            "id": "tool_2201m8j98x1jewcsggkyg27dfghw"
+        },
+        {
+            "type": "client",
+            "config": "tool_configs/announce.json",
+            "id": "tool_5201m8j98xm3exnrbrfzv7mxtm8v"
+        },
+        {
+            "type": "client",
+            "config": "tool_configs/clear_windows.json",
+            "id": "tool_9101m8j98y69e52tam3nfxqfn2zy"
+        },
+        {
+            "type": "client",
+            "config": "tool_configs/code_act.json",
+            "id": "tool_4701m8jggn0vf1ps263q043cqcax"
+        }
+    ]
+}

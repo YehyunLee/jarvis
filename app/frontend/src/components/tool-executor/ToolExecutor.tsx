@@ -5,7 +5,108 @@
 import { useEffect, useRef } from "react";
 import { toolBuffer, ToolCall, ToolResponse } from "../../lib/tool-buffer";
 import { agentWSClient } from "../../lib/agent-ws-client";
+import {
+  allowToolCall,
+  clampAnnounce,
+  clampLayoutOptions,
+  sanitizeAgentHtml,
+} from "../../lib/agent-guard";
+import {
+  clearHudChrome,
+  hudAgentLog,
+  setHudChrome,
+  setHudFocus,
+  type HudChrome,
+} from "../../lib/hud-bus";
 import type { JarvisSceneAPI, JarvisViewMode } from "../ar-scene/ARScene";
+import { executeJarvisTool } from "../../lib/jarvis-tools";
+
+function applyHudFromArgs(
+  args: Record<string, unknown>,
+  opts?: { silent?: boolean }
+) {
+  if (args.clear === true || args.clear === "true") {
+    clearHudChrome();
+    const afterClear: Partial<HudChrome> = {};
+    if (args.agent_log === false || args.agent_log === "false") {
+      afterClear.agentLog = false;
+    }
+    if (args.voice_log === false || args.voice_log === "false") {
+      afterClear.voiceLog = false;
+    }
+    if (args.emotion_log === false || args.emotion_log === "false") {
+      afterClear.emotionLog = false;
+    }
+    if (args.tone_log === false || args.tone_log === "false") {
+      afterClear.toneLog = false;
+    }
+    if (Object.keys(afterClear).length) setHudChrome(afterClear);
+    if (!opts?.silent) hudAgentLog("HUD CLEAR · BACKEND", "sys");
+    return { cleared: true };
+  }
+  const patch: Partial<HudChrome> = {};
+  const map: [string, keyof HudChrome][] = [
+    ["reticle", "reticle"],
+    ["boxes", "boxes"],
+    ["minimap", "minimap"],
+    ["perception", "perception"],
+    ["acquisition", "acquisition"],
+    ["biometrics", "biometrics"],
+    ["gauges", "gauges"],
+    ["sensor", "sensor"],
+    ["agent_log", "agentLog"],
+    ["voice_log", "voiceLog"],
+    ["emotion_log", "emotionLog"],
+    ["tone_log", "toneLog"],
+    ["threat", "threat"],
+  ];
+  for (const [key, field] of map) {
+    const v = args[key];
+    if (typeof v === "boolean") patch[field] = v;
+    else if (v === "true") patch[field] = true;
+    else if (v === "false") patch[field] = false;
+  }
+  // setHudChrome enforces bubble budget
+  const next = setHudChrome(patch);
+  const fx =
+    typeof args.focus_x === "number"
+      ? args.focus_x
+      : typeof args.focus_x === "string"
+        ? Number(args.focus_x)
+        : undefined;
+  const fy =
+    typeof args.focus_y === "number"
+      ? args.focus_y
+      : typeof args.focus_y === "string"
+        ? Number(args.focus_y)
+        : undefined;
+  if (
+    (fx != null && Number.isFinite(fx)) ||
+    (fy != null && Number.isFinite(fy))
+  ) {
+    setHudFocus({
+      x: fx,
+      y: fy,
+      source: "agent",
+      label:
+        typeof args.focus_label === "string"
+          ? String(args.focus_label).slice(0, 24)
+          : "AIM",
+    });
+    if (args.reticle !== false && args.reticle !== "false") {
+      setHudChrome({ reticle: true });
+    }
+  }
+  if (!opts?.silent) {
+    const on =
+      Object.entries(next)
+        .filter(([, v]) => v)
+        .map(([k]) => k)
+        .join(",") || "none";
+    hudAgentLog(`HUD ${on} · BACKEND`, "sys");
+  }
+  return next;
+}
 
 export interface ToolExecutorProps {
   onToolCall?: (toolCall: ToolCall) => void;
@@ -30,19 +131,42 @@ function requireScene(): JarvisSceneAPI {
 async function runTool(toolCall: ToolCall): Promise<void> {
   const { name, args = {}, id } = toolCall;
 
+  if (!allowToolCall(name)) {
+    reply(id, false, undefined, "throttled — frontend guard");
+    return;
+  }
+
   switch (name) {
     case "render_html_file": {
       const api = requireScene();
-      const html = args.html_file as string;
+      const html = sanitizeAgentHtml(String(args.html_file || ""));
       if (!html) throw new Error("html_file required");
+      const layout = clampLayoutOptions({
+        mode: typeof args.layout === "string" ? args.layout : "free",
+        radius: typeof args.radius === "number" ? args.radius : undefined,
+        y: typeof args.y === "number" ? args.y : undefined,
+        yaw: typeof args.yaw === "number" ? args.yaw : undefined,
+        arc_degrees:
+          typeof args.arc_degrees === "number" ? args.arc_degrees : undefined,
+      });
+      const widgetKey =
+        typeof args.widget_key === "string"
+          ? args.widget_key
+          : typeof args.panel === "string"
+            ? args.panel
+            : typeof args.title === "string"
+              ? args.title
+              : undefined;
       const opts: Record<string, unknown> = {
-        title: typeof args.title === "string" ? args.title : undefined,
-        layout: typeof args.layout === "string" ? args.layout : "free",
+        title:
+          typeof args.title === "string" ? args.title.slice(0, 48) : undefined,
+        widgetKey,
+        layout: layout.mode,
       };
-      if (typeof args.radius === "number") opts.radius = args.radius;
-      if (typeof args.y === "number") opts.y = args.y;
-      if (typeof args.yaw === "number") opts.yaw = args.yaw;
-      if (typeof args.arc_degrees === "number") opts.arc_degrees = args.arc_degrees;
+      if (layout.radius != null) opts.radius = layout.radius;
+      if (layout.y != null) opts.y = layout.y;
+      if (layout.yaw != null) opts.yaw = layout.yaw;
+      if (layout.arc_degrees != null) opts.arc_degrees = layout.arc_degrees;
       if (
         typeof args.x === "number" &&
         typeof args.y === "number" &&
@@ -64,12 +188,20 @@ async function runTool(toolCall: ToolCall): Promise<void> {
     }
     case "layout_windows": {
       const api = requireScene();
-      const result = api.layoutWindows({
-        mode: args.mode === "ring" || args.mode === "free" ? args.mode : "arc",
+      const layout = clampLayoutOptions({
+        mode: typeof args.mode === "string" ? args.mode : "arc",
         radius: typeof args.radius === "number" ? args.radius : undefined,
         y: typeof args.y === "number" ? args.y : undefined,
-        arc_degrees: typeof args.arc_degrees === "number" ? args.arc_degrees : undefined,
+        arc_degrees:
+          typeof args.arc_degrees === "number" ? args.arc_degrees : undefined,
         yaw: typeof args.yaw === "number" ? args.yaw : undefined,
+      });
+      const result = api.layoutWindows({
+        mode: layout.mode as "arc" | "ring" | "free",
+        radius: layout.radius,
+        y: layout.y,
+        arc_degrees: layout.arc_degrees,
+        yaw: layout.yaw,
       });
       reply(id, true, result);
       return;
@@ -127,37 +259,53 @@ async function runTool(toolCall: ToolCall): Promise<void> {
     case "announce":
     case "show_toast": {
       const api = requireScene();
-      const message = String(args.message || args.text || "");
+      const message = clampAnnounce(String(args.message || args.text || ""));
       if (!message) throw new Error("message required");
-      const ms = typeof args.duration_ms === "number" ? args.duration_ms : undefined;
+      const ms =
+        typeof args.duration_ms === "number"
+          ? Math.min(6000, Math.max(800, args.duration_ms))
+          : undefined;
       if (name === "announce") api.announce(message, ms);
       else api.showToast(message, ms);
       reply(id, true, { message });
       return;
     }
     case "shake_windows": {
+      // Soft FX only — clamp so agent cannot thrash the view
       requireScene().shakeWindows(
-        typeof args.intensity === "number" ? args.intensity : undefined,
-        typeof args.duration_ms === "number" ? args.duration_ms : undefined
+        typeof args.intensity === "number"
+          ? Math.min(0.12, Math.max(0.02, args.intensity))
+          : 0.06,
+        typeof args.duration_ms === "number"
+          ? Math.min(900, Math.max(200, args.duration_ms))
+          : 400
       );
       reply(id, true, "ok");
       return;
     }
     case "pulse_windows": {
-      requireScene().pulseWindows(typeof args.times === "number" ? args.times : undefined);
+      requireScene().pulseWindows(
+        typeof args.times === "number" ? Math.min(3, Math.max(1, args.times)) : 1
+      );
       reply(id, true, "ok");
       return;
     }
     case "flash_screen": {
       requireScene().flashScreen(
         typeof args.color === "string" ? args.color : undefined,
-        typeof args.duration_ms === "number" ? args.duration_ms : undefined
+        typeof args.duration_ms === "number"
+          ? Math.min(500, Math.max(80, args.duration_ms))
+          : 200
       );
       reply(id, true, "ok");
       return;
     }
     case "glitch": {
-      requireScene().glitch(typeof args.duration_ms === "number" ? args.duration_ms : undefined);
+      requireScene().glitch(
+        typeof args.duration_ms === "number"
+          ? Math.min(600, Math.max(120, args.duration_ms))
+          : 280
+      );
       reply(id, true, "ok");
       return;
     }
@@ -190,6 +338,21 @@ async function runTool(toolCall: ToolCall): Promise<void> {
       reply(id, true, { windows: requireScene().listWindows() });
       return;
     }
+    case "set_hud": {
+      // Backend AI owns visibility — no scene required
+      const hud = applyHudFromArgs(args as Record<string, unknown>);
+      reply(id, true, { hud });
+      return;
+    }
+    case "code_act": {
+      const result = await executeJarvisTool({
+        id,
+        name: "code_act",
+        args: args as Record<string, unknown>,
+      });
+      reply(id, result.success, { speech: result.detail }, result.detail);
+      return;
+    }
     default:
       reply(id, false, undefined, `Unknown tool: ${name}`);
   }
@@ -206,7 +369,18 @@ export function ToolExecutor({ onToolCall }: ToolExecutorProps) {
       connectedRef.current = false;
     });
 
+    // Mirror backend world.hud → local chrome (agent is source of truth).
+    // Ignore empty/stale mirrors that would spam-open panels on connect.
+    const offWorld = agentWSClient.onWorldState((state) => {
+      const hud = (state as { hud?: Record<string, unknown> })?.hud;
+      if (!hud || typeof hud !== "object") return;
+      const keys = Object.keys(hud);
+      if (!keys.length) return;
+      applyHudFromArgs(hud, { silent: true });
+    });
+
     return () => {
+      offWorld();
       agentWSClient.disconnect();
       connectedRef.current = false;
     };

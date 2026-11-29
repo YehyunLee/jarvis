@@ -27,6 +27,22 @@ export type WorldStateSnapshot = {
   session_active: boolean;
   platform: string | null;
   last_updated: number;
+  /** Agent-owned HUD chrome toggles */
+  hud?: {
+    reticle?: boolean;
+    boxes?: boolean;
+    minimap?: boolean;
+    perception?: boolean;
+    acquisition?: boolean;
+    biometrics?: boolean;
+    gauges?: boolean;
+    sensor?: boolean;
+    agent_log?: boolean;
+    voice_log?: boolean;
+    emotion_log?: boolean;
+    tone_log?: boolean;
+    threat?: boolean;
+  };
   summary?: {
     windows: number;
     surfaces: number;
@@ -34,6 +50,7 @@ export type WorldStateSnapshot = {
     anchors: number;
     session_active: boolean;
     platform: string | null;
+    hud?: Record<string, boolean>;
     last_updated: number;
   };
 };

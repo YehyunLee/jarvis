@@ -1,207 +1,289 @@
-.status-orb-sidebar {
+@import "../../styles/jarvis-theme.scss";
+
+/**
+ * Mark II bottom widget dock — modes sit beside the arc reactor.
+ * Film: Tony glances down; widgets stay peripheral until active.
+ */
+
+.jarvis-dock {
   position: absolute;
-  left: 16px;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 30;
+  /* left/top set inline (%); default bottom-center via JS */
+  transform: translate(-50%, -50%);
+  z-index: 45;
   display: flex;
-  flex-direction: column;
   align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 8px;
+  pointer-events: auto;
+  font-family: var(--jarvis-mono);
+  touch-action: none;
+
+  &.orb-only {
+    gap: 0;
+    padding: 8px;
+  }
+
+  &.dragging {
+    .status-orb-connect {
+      cursor: grabbing;
+      box-shadow: 0 0 28px rgba(0, 255, 247, 0.55);
+    }
+  }
+}
+
+.jarvis-dock-widgets {
+  display: flex;
+  align-items: flex-end;
   gap: 10px;
-  padding: 12px 10px;
-  border-radius: 22px;
-  background: rgba(8, 10, 20, 0.82);
-  border: 1px solid rgba(0, 255, 234, 0.35);
-  box-shadow: 0 0 24px rgba(0, 255, 234, 0.2);
-  backdrop-filter: blur(10px);
-  pointer-events: auto;
-  font-family: "Space Mono", monospace;
 
-  &.connected {
-    border-color: rgba(0, 255, 234, 0.7);
+  &.left {
+    justify-content: flex-end;
+  }
+
+  &.right {
+    justify-content: flex-start;
   }
 }
 
-.status-orb-dock {
-  position: absolute;
-  left: 50%;
-  bottom: 28px;
-  transform: translateX(-50%);
-  z-index: 30;
-  padding: 10px 18px 12px;
-  border-radius: 28px;
-  background: rgba(8, 10, 20, 0.82);
-  border: 1px solid rgba(0, 255, 234, 0.35);
-  box-shadow: 0 0 24px rgba(0, 255, 234, 0.2);
-  backdrop-filter: blur(10px);
-  pointer-events: auto;
-  font-family: "Space Mono", monospace;
-
-  &.connected {
-    border-color: rgba(0, 255, 234, 0.7);
-  }
-}
-
-.status-orb-center {
+.jarvis-widget {
+  position: relative;
+  width: var(--jarvis-widget);
+  height: var(--jarvis-widget);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-}
-
-.status-orb-btn {
-  width: 44px;
-  height: 44px;
-  border-radius: 16px;
-  border: 1px solid rgba(0, 255, 234, 0.35);
-  background: #1a1a28;
-  color: #00ffea;
-  font-size: 18px;
+  gap: 2px;
+  padding: 0;
+  border: 1px solid var(--jarvis-line-soft);
+  background: var(--jarvis-panel);
+  color: var(--jarvis-text-dim);
+  clip-path: polygon(10% 0, 90% 0, 100% 10%, 100% 90%, 90% 100%, 10% 100%, 0 90%, 0 10%);
   cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+  font: inherit;
+  transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease,
+    transform 0.2s ease;
+  backdrop-filter: blur(6px);
 
-  &.on {
-    background: rgba(0, 255, 234, 0.16);
-    border-color: #00ffea;
-    box-shadow: 0 0 12px rgba(0, 255, 234, 0.25);
+  /* Corner ticks */
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    border-color: var(--jarvis-cyan);
+    border-style: solid;
+    opacity: 0.45;
+    pointer-events: none;
   }
 
-  &.off {
-    opacity: 0.55;
-    color: #9aa;
+  &::before {
+    top: 3px;
+    left: 3px;
+    border-width: 1px 0 0 1px;
+  }
+
+  &::after {
+    bottom: 3px;
+    right: 3px;
+    border-width: 0 1px 1px 0;
   }
 
   &:hover {
-    opacity: 1;
-    border-color: #00ffea;
+    color: var(--jarvis-cyan);
+    border-color: var(--jarvis-line);
+    transform: translateY(-2px);
+    box-shadow: 0 0 16px rgba(0, 255, 247, 0.18);
+  }
+
+  &.active {
+    color: var(--jarvis-cyan);
+    border-color: var(--jarvis-cyan);
+    background: rgba(0, 255, 247, 0.1);
+    box-shadow: 0 0 18px rgba(0, 255, 247, 0.25);
+
+    .jarvis-widget-label {
+      color: var(--jarvis-cyan-hot);
+    }
+  }
+
+  &.readout {
+    cursor: default;
+    pointer-events: none;
+
+    .mono {
+      font-size: 0.7rem;
+      letter-spacing: 0.08em;
+    }
   }
 }
 
-/* Glowing orb = agent connection. Three dots sit dead-center inside it. */
+.jarvis-widget-glyph {
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  svg {
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.jarvis-widget-label {
+  font-size: 0.45rem;
+  letter-spacing: 0.16em;
+  color: inherit;
+  opacity: 0.8;
+}
+
+/* Arc reactor wake control — --orb-talk (0–1) drives speech pulse */
 .status-orb-connect {
+  --orb-talk: 0;
   position: relative;
-  width: 64px;
-  height: 64px;
+  width: 72px;
+  height: 72px;
+  margin-bottom: 2px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(circle at 50% 45%, #1a2a33 0%, #0a1018 75%);
-  border: 1px solid rgba(0, 255, 234, 0.4);
+  color: var(--jarvis-cyan);
+  background:
+    radial-gradient(circle at 50% 40%, #1a4050 0%, #061018 68%),
+    conic-gradient(from 200deg, transparent 0 65%, rgba(0, 255, 247, 0.35) 100%);
+  border: 1px solid var(--jarvis-line);
+  padding: 0;
+  cursor: grab;
+  font: inherit;
+  z-index: 2;
+  touch-action: none;
+  transform: scale(calc(1 + var(--orb-talk) * 0.32));
+  transition:
+    transform 0.05s linear,
+    box-shadow 0.08s linear,
+    border-color 0.15s ease;
+  will-change: transform;
 
+  .status-orb-reactor {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1;
+
+    .ring.slow {
+      transform-origin: 36px 36px;
+      animation: jarvis-orbit calc(36s - var(--orb-talk) * 30s) linear infinite;
+    }
+
+    .ring.med {
+      transform-origin: 36px 36px;
+      animation: jarvis-orbit calc(18s - var(--orb-talk) * 15s) linear infinite reverse;
+    }
+
+    .ring.inner {
+      transform-origin: 36px 36px;
+      animation: jarvis-orbit calc(10s - var(--orb-talk) * 8s) linear infinite;
+      opacity: calc(0.35 + var(--orb-talk) * 0.45);
+    }
+
+    .core {
+      transform-origin: 36px 36px;
+      transform: scale(calc(1 + var(--orb-talk) * 1.15));
+      opacity: calc(0.55 + var(--orb-talk) * 0.4);
+      filter: drop-shadow(
+        0 0 calc(6px + var(--orb-talk) * 14px) var(--jarvis-cyan-glow)
+      );
+      transition: transform 0.05s linear, opacity 0.05s linear, filter 0.05s linear;
+    }
+  }
+
+  /* Speech bloom */
   &::before {
     content: "";
     position: absolute;
-    inset: calc(var(--jarvis-orb-volume, 4px) * -1);
+    inset: calc(-4px - var(--orb-talk) * 22px);
     border-radius: 50%;
-    background: rgba(0, 255, 234, 0.2);
-    opacity: 0.55;
-    transition: inset 0.05s linear;
+    background: radial-gradient(
+      circle,
+      rgba(0, 255, 247, calc(0.12 + var(--orb-talk) * 0.45)) 0%,
+      rgba(0, 255, 247, 0) 70%
+    );
+    opacity: calc(0.4 + var(--orb-talk) * 0.6);
+    transition: inset 0.05s linear, opacity 0.05s linear;
     z-index: 0;
     pointer-events: none;
   }
 
-  padding: 0;
-  cursor: pointer;
-  font: inherit;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: calc(-8px - var(--orb-talk) * 10px);
+    border-radius: 50%;
+    border: 1px dashed rgba(0, 255, 247, calc(0.28 + var(--orb-talk) * 0.45));
+    pointer-events: none;
+    animation: jarvis-orbit calc(14s - var(--orb-talk) * 11s) linear infinite;
+  }
 
   &.connected {
-    border-color: #00ffea;
-    box-shadow: 0 0 22px rgba(0, 255, 234, 0.45), inset 0 0 18px rgba(0, 255, 234, 0.15);
+    border-color: var(--jarvis-cyan);
+    box-shadow:
+      0 0 calc(20px + var(--orb-talk) * 36px) rgba(0, 255, 247, calc(0.4 + var(--orb-talk) * 0.45)),
+      inset 0 0 calc(16px + var(--orb-talk) * 18px) rgba(0, 255, 247, calc(0.14 + var(--orb-talk) * 0.28));
+  }
+
+  &.talking {
+    border-color: var(--jarvis-cyan-hot);
+    color: var(--jarvis-cyan-hot);
   }
 
   &.waking {
     animation: orb-breathe 0.7s ease-in-out infinite;
   }
 
-  &:not(.connected) {
+  &:not(.connected):not(.talking) {
     animation: orb-breathe 1.6s ease-in-out infinite;
   }
 
   &:hover {
-    border-color: #00ffea;
+    border-color: var(--jarvis-cyan-hot);
   }
-}
-
-.status-orb-pulse-wrap {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 2;
-  pointer-events: none;
-
-  .audioPulse {
-    width: 28px;
-    height: 18px;
-    justify-content: space-between;
-
-    & > div {
-      width: 5px;
-      min-height: 5px;
-      border-radius: 50%;
-      background-color: rgba(0, 255, 234, 0.45);
-    }
-
-    &.active > div {
-      background-color: #00ffea;
-      box-shadow: 0 0 8px #00ffea;
-    }
-  }
-}
-
-.status-orb-label {
-  font-size: 0.65rem;
-  letter-spacing: 0.16em;
-  color: #00ffea;
-  line-height: 1;
-  text-align: center;
-}
-
-.status-orb-provider {
-  font-size: 0.5rem;
-  letter-spacing: 0.12em;
-  color: rgba(0, 255, 234, 0.65);
-  text-transform: uppercase;
-  line-height: 1;
-  text-align: center;
-  margin-top: 2px;
-}
-
-.status-orb-error {
-  font-size: 0.55rem;
-  color: #ff6b6b;
-  max-width: 140px;
-  text-align: center;
-  letter-spacing: 0.02em;
 }
 
 @keyframes orb-breathe {
   0%,
   100% {
-    box-shadow: 0 0 8px rgba(255, 255, 255, 0.08);
+    box-shadow: 0 0 8px rgba(255, 255, 255, 0.06);
   }
   50% {
-    box-shadow: 0 0 16px rgba(0, 255, 234, 0.25);
+    box-shadow: 0 0 18px rgba(0, 255, 247, 0.28);
   }
 }
 
-@media (max-width: 480px) {
-  .status-orb-sidebar {
-    left: 10px;
-    padding: 10px 8px;
+@keyframes jarvis-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 520px) {
+  .jarvis-dock {
     gap: 8px;
+    padding: 8px 10px 10px;
   }
 
-  .status-orb-btn {
-    width: 40px;
-    height: 40px;
-    border-radius: 14px;
-    font-size: 16px;
+  .jarvis-widget {
+    width: 46px;
+    height: 46px;
+  }
+
+  .status-orb-connect {
+    width: 64px;
+    height: 64px;
   }
 }

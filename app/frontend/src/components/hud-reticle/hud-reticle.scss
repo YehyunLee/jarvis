@@ -1,0 +1,42 @@
+@import "../../styles/jarvis-theme.scss";
+
+/* AI focus crosshair — pointer-events none; position owned by vision / agent */
+.hud-reticle-focus {
+  position: absolute;
+  width: 160px;
+  height: 160px;
+  transform: translate(-50%, -50%);
+  z-index: 24;
+  pointer-events: none;
+  transition: filter 0.25s ease;
+
+  &.tracking .jarvis-hud-reticle {
+    opacity: 1;
+    filter: drop-shadow(0 0 10px var(--jarvis-cyan-glow));
+  }
+
+  &.lock .hud-reticle-label {
+    color: var(--jarvis-cyan-hot);
+    text-shadow: 0 0 8px var(--jarvis-cyan-glow);
+  }
+
+  .jarvis-hud-reticle {
+    pointer-events: none;
+    top: 50%;
+    left: 50%;
+    z-index: 2;
+  }
+}
+
+.hud-reticle-label {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 4px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-family: var(--jarvis-mono);
+  font-size: 0.48rem;
+  letter-spacing: 0.16em;
+  color: rgba(0, 255, 247, 0.75);
+  text-shadow: 0 0 6px rgba(0, 255, 247, 0.35);
+}

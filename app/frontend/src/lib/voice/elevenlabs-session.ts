@@ -1,6 +1,20 @@
 import { EventEmitter } from "eventemitter3";
 import { Conversation } from "@elevenlabs/client";
-import { buildElevenLabsClientTools, JARVIS_SYSTEM_PROMPT } from "../jarvis-tools";
+import { buildElevenLabsClientTools } from "../jarvis-tools";
+import {
+  agentCaptionTag,
+  getAgentElevenLabsId,
+  getAgentSystemPrompt,
+  getAgentVoiceId,
+} from "../agent-soul";
+import {
+  clearSpeechCaption,
+  hudAgentLog,
+  hudToneLog,
+  hudVoiceLog,
+  setSpeechCaption,
+} from "../hud-bus";
+import { getWakeGreeting } from "./wake-greeting";
 import type { CreateSessionOpts, VoiceSession } from "./types";
 
 async function fetchSignedUrl(apiKey: string, agentId: string): Promise<string> {
@@ -18,38 +32,112 @@ async function fetchSignedUrl(apiKey: string, agentId: string): Promise<string> 
   return data.signed_url as string;
 }
 
+function classifyTone(vadScore: number, mode: string): string {
+  if (mode === "speaking") {
+    if (vadScore > 0.75) return "ASSERTIVE";
+    if (vadScore > 0.45) return "ENGAGED";
+    return "CALM";
+  }
+  if (vadScore > 0.55) return "EMPHATIC";
+  if (vadScore > 0.25) return "ATTENTIVE";
+  return "QUIET";
+}
+
 export function createElevenLabsSession(opts: CreateSessionOpts): VoiceSession {
   const apiKey = opts.credentials.apiKey?.trim();
-  const agentId = opts.credentials.agentId?.trim();
+  const agentId =
+    opts.credentials.agentId?.trim() || getAgentElevenLabsId() || "";
   if (!apiKey) throw new Error("ElevenLabs API key required");
-  if (!agentId) throw new Error("ElevenLabs Agent ID required");
+  if (!agentId) throw new Error("ElevenLabs Agent ID required (soul JSON or credentials)");
 
   const bus = new EventEmitter();
   let conversation: Awaited<ReturnType<typeof Conversation.startSession>> | null =
     null;
+  let lastMode = "listening";
+  let lastTone = "";
+  let lastVadLog = 0;
 
   const session: VoiceSession = {
     provider: "elevenlabs",
     inputSampleRate: 16000,
     managesMic: true,
     async connect() {
+      await navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+        stream.getTracks().forEach((t) => t.stop());
+      });
+
+      hudAgentLog("ELEVENLABS · SIGNING", "sys");
       const signedUrl = await fetchSignedUrl(apiKey, agentId);
+      hudAgentLog("ELEVENLABS · CONNECTING", "sys");
+
+      const voiceId = getAgentVoiceId();
       conversation = await Conversation.startSession({
         signedUrl,
         connectionType: "websocket",
         clientTools: buildElevenLabsClientTools(),
         overrides: {
+          ...(voiceId
+            ? {
+                tts: { voiceId },
+              }
+            : {}),
           agent: {
-            prompt: { prompt: JARVIS_SYSTEM_PROMPT },
-            firstMessage:
-              "JARVIS online. How can I help you in the AR HUD?",
+            prompt: { prompt: getAgentSystemPrompt() },
+            firstMessage: getWakeGreeting(),
           },
         },
-        onConnect: () => bus.emit("open"),
-        onDisconnect: () => bus.emit("close"),
-        onError: (message) => bus.emit("error", new Error(message || "ElevenLabs error")),
+        onConnect: () => {
+          hudAgentLog("ELEVENLABS · LIVE", "sys");
+          bus.emit("open");
+        },
+        onDisconnect: () => {
+          hudAgentLog("ELEVENLABS · DOWN", "sys");
+          bus.emit("close");
+        },
+        onError: (message) => {
+          hudAgentLog(`ELEVENLABS ERR ${message || "error"}`, "warn");
+          bus.emit("error", new Error(message || "ElevenLabs error"));
+        },
         onModeChange: ({ mode }) => {
+          lastMode = mode;
           bus.emit("volume", mode === "speaking" ? 0.35 : 0.08);
+          if (mode === "listening") {
+            hudToneLog("MODE · LISTENING");
+            clearSpeechCaption();
+          }
+          if (mode === "speaking") hudToneLog("MODE · SPEAKING");
+        },
+        onVadScore: ({ vadScore }) => {
+          bus.emit("vad", vadScore);
+          // Don't overwrite speaking-mode volume — silence watchdog uses it
+          if (lastMode !== "speaking") {
+            bus.emit("volume", Math.max(0.05, vadScore * 0.85));
+          }
+          const now = Date.now();
+          // Tone log only on meaningful state changes — keep AGENT LOG clean
+          if (now - lastVadLog < 1800) return;
+          const tone = classifyTone(vadScore, lastMode);
+          if (tone === lastTone) return;
+          lastTone = tone;
+          lastVadLog = now;
+          hudToneLog(
+            `VAD ${vadScore.toFixed(2)} · ${tone}`,
+            tone === "ASSERTIVE" || tone === "EMPHATIC" ? "warn" : "info"
+          );
+        },
+        onMessage: ({ message, source }) => {
+          const text = (message || "").trim();
+          if (!text) return;
+          // Voice chat is its own window — never dump into agent log
+          if (source === "user") {
+            clearSpeechCaption();
+            bus.emit("vad", 0.9); // count as user activity for silence sleep
+            hudVoiceLog(`YOU · ${text.slice(0, 120)}`);
+          } else {
+            hudVoiceLog(`${agentCaptionTag()} · ${text.slice(0, 160)}`, "sys");
+            // Caption only feeds Chat streaming — not a HUD overlay anymore
+            setSpeechCaption(text, { holdMs: 3200 });
+          }
         },
       });
       bus.emit("open");
