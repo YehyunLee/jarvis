@@ -148,7 +148,7 @@ class CalendarWidget extends SpatialWidget {
       .slice(0, 6)
       .map((e) => `<div class="item"><h3>${escapeHtml(e.what)}</h3><p>${escapeHtml(e.when || "")}</p></div>`)
       .join("");
-    return this.shell(rows + `<p class="sub" style="margin-top:6px">From what Mekkana heard</p>`);
+    return this.shell(rows + `<p class="sub" style="margin-top:6px">From what ${require("./agent").agentName()} heard</p>`);
   }
 }
 

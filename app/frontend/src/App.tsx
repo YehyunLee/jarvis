@@ -7,7 +7,7 @@ import { ToolCall } from "./lib/tool-buffer";
 import { agentWSClient } from "./lib/agent-ws-client";
 import { StatusOrb } from "./components/status-orb/StatusOrb";
 import { VoiceAgentProvider } from "./contexts/VoiceAgentContext";
-import { AgentCatalogProvider, useAgentCatalog } from "./lib/agent-soul";
+import { AgentCatalogProvider, agentCaptionTag, useAgentCatalog } from "./lib/agent-soul";
 import {
   hasVoiceCredentials,
   readVoiceCredentials,
@@ -137,7 +137,7 @@ function LandingScreen({ onStart }: { onStart: () => void }) {
           pointerEvents: "none",
         }}
       >
-        JARVIS{" "}
+        {agentCaptionTag()}{" "}
         <span style={{ color: "#ff00ea", textShadow: "0 0 16px #00fff7, 0 0 32px #ff00ea" }}>
           AR ASSISTANT
         </span>

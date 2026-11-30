@@ -2,47 +2,164 @@
 <html>
 <head>
 <meta charset="utf-8" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src https: data:" />
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { height: 100%; background: #02080c; color: #7dfff8; font: 11px "Space Mono", ui-monospace, monospace; overflow: hidden; user-select: none; }
-  body { display: flex; align-items: stretch; border-bottom: 1px solid rgba(0, 255, 247, 0.25); border-left: 1px solid rgba(0, 255, 247, 0.25); }
-  .label { padding: 0 10px; display: flex; align-items: center; letter-spacing: 0.18em; color: #00fff7; font-size: 10px; white-space: nowrap; }
-  #tabs { display: flex; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-  .tab { display: flex; align-items: center; gap: 6px; max-width: 220px; min-width: 90px; padding: 0 8px 0 10px; border-right: 1px solid rgba(0, 255, 247, 0.12); cursor: pointer; opacity: 0.6; }
+  html, body { height: 100%; background: transparent; color: #7dfff8; font: 11px "Space Mono", ui-monospace, monospace; overflow: hidden; user-select: none; }
+  body { display: flex; flex-direction: column; }
+  /* the bars are solid; everything below them is see-through (the menu floats over the page) */
+  #bars { background: #02080c; border-bottom: 1px solid rgba(0, 255, 247, 0.25); flex: none; height: 104px; display: flex; flex-direction: column; }
+  .row { display: flex; align-items: center; min-height: 0; }
+  #tabsRow { height: 36px; border-bottom: 1px solid rgba(0, 255, 247, 0.12); }
+  #navRow { height: 38px; gap: 6px; padding: 0 8px; }
+  #marksRow { height: 30px; padding: 0 8px; gap: 4px; border-top: 1px solid rgba(0, 255, 247, 0.08); overflow-x: auto; scrollbar-width: none; }
+  .label { padding: 0 10px; letter-spacing: 0.18em; color: #00fff7; font-size: 10px; white-space: nowrap; }
+  #tabs { display: flex; flex: 1; min-width: 0; height: 100%; overflow-x: auto; scrollbar-width: none; }
+  .tab { display: flex; align-items: center; gap: 6px; max-width: 220px; min-width: 90px; padding: 0 6px 0 10px; border-right: 1px solid rgba(0, 255, 247, 0.12); cursor: pointer; opacity: 0.6; }
   .tab.on { opacity: 1; background: rgba(0, 255, 247, 0.08); box-shadow: inset 0 -2px 0 #00fff7; }
   .tab .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tab .by { font-size: 9px; color: #e8fff9; opacity: 0.6; }
-  button { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0 10px; opacity: 0.7; }
+  .chip { font-size: 9px; color: #e8fff9; opacity: 0.6; white-space: nowrap; }
+  button { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0 8px; height: 100%; opacity: 0.75; }
   button:hover, .tab:hover { opacity: 1; }
+  button:disabled { opacity: 0.25; cursor: default; }
   .x { padding: 0 2px; }
+  #url { flex: 1; height: 26px; background: rgba(0, 255, 247, 0.05); border: 1px solid rgba(0, 255, 247, 0.25); color: #e8fff9; font: inherit; font-size: 12px; padding: 0 10px; outline: none; user-select: text; }
+  #url:focus { border-color: #00fff7; }
+  #lock { font-size: 11px; width: 14px; text-align: center; }
+  select { height: 26px; background: #02080c; color: #7dfff8; border: 1px solid rgba(0, 255, 247, 0.25); font: inherit; padding: 0 4px; outline: none; }
+  .mark { display: flex; align-items: center; gap: 5px; padding: 3px 8px; border: 1px solid rgba(0, 255, 247, 0.18); border-radius: 10px; white-space: nowrap; cursor: pointer; opacity: 0.8; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+  .mark:hover { opacity: 1; border-color: #00fff7; }
+  .mark .n { font-size: 9px; opacity: 0.5; }
+  .empty { opacity: 0.4; font-size: 10px; }
+  body { position: relative; }
+  #profile { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px 0 4px; border: 1px solid rgba(0, 255, 247, 0.3); border-radius: 14px; cursor: pointer; opacity: 0.9; max-width: 240px; }
+  #profile:hover { border-color: #00fff7; opacity: 1; }
+  .av { width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #0d3b3e; color: #00fff7; font-size: 11px; flex: none; overflow: hidden; }
+  .av img { width: 100%; height: 100%; object-fit: cover; }
+  #profileText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+  #menu { display: none; position: absolute; top: 72px; right: 8px; width: 330px; background: #061015; border: 1px solid rgba(0, 255, 247, 0.4); box-shadow: 0 10px 30px rgba(0,0,0,0.6); padding: 8px 0; z-index: 10; }
+  #menu.open { display: block; }
+  .mh { padding: 4px 14px 8px; font-size: 9px; letter-spacing: 0.18em; opacity: 0.5; }
+  .mi { display: flex; align-items: center; gap: 10px; padding: 8px 14px; cursor: pointer; }
+  .mi:hover { background: rgba(0, 255, 247, 0.07); }
+  .mi .who { flex: 1; min-width: 0; }
+  .mi .who b { display: block; font-weight: 400; color: #e8fff9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mi .who small { display: block; opacity: 0.55; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mi .tag { font-size: 9px; opacity: 0.7; }
+  .sep { height: 1px; background: rgba(0, 255, 247, 0.12); margin: 6px 0; }
+  .primary { margin: 4px 14px 8px; padding: 8px; text-align: center; border: 1px solid #00fff7; color: #00fff7; cursor: pointer; letter-spacing: 0.08em; }
+  .primary:hover { background: rgba(0, 255, 247, 0.1); }
+  #newAcctRow { display: none; padding: 4px 14px 8px; }
+  #newAcctRow input { width: 100%; height: 28px; background: rgba(0,255,247,0.05); border: 1px solid #00fff7; color: #e8fff9; font: inherit; padding: 0 8px; outline: none; }
 </style>
 </head>
 <body>
-  <div class="label">TASK BROWSER</div>
-  <div id="tabs"></div>
-  <button id="new" title="New tab">＋</button>
-  <button id="hide" title="Hide (Cmd/Ctrl+B)">⇥</button>
+  <div id="bars">
+  <div class="row" id="tabsRow">
+    <div id="tabs"></div>
+    <button id="new" title="New tab">＋</button>
+    <button id="hide" title="Back to the HUD (Cmd/Ctrl+B)">⇥</button>
+  </div>
+  <div class="row" id="navRow">
+    <button id="back" title="Back">←</button>
+    <button id="fwd" title="Forward">→</button>
+    <button id="reload" title="Reload">↻</button>
+    <span id="lock"></span>
+    <input id="url" spellcheck="false" placeholder="Search or type an address" />
+    <div id="profile" title="Google account for this tab"><span class="av" id="profileAv">?</span><span id="profileText">Sign in</span></div>
+  </div>
+  <div class="row" id="marksRow" title="The agent's bookmarks — sites its tasks found useful"></div>
+  </div>
+  <div id="menu"></div>
 <script>
-  const box = document.getElementById("tabs");
-  document.getElementById("new").onclick = () => strip.newTab();
-  document.getElementById("hide").onclick = () => strip.hide();
-  strip.onTabs(({ active, tabs }) => {
+  const $ = (id) => document.getElementById(id);
+  const box = $("tabs"), url = $("url"), marks = $("marksRow"), menu = $("menu");
+  let editing = false;
+  $("new").onclick = () => strip.newTab();
+  $("hide").onclick = () => strip.hide();
+  $("back").onclick = () => strip.back();
+  $("fwd").onclick = () => strip.forward();
+  $("reload").onclick = () => strip.reload();
+  url.onfocus = () => { editing = true; url.select(); };
+  url.onblur = () => { editing = false; };
+  url.onkeydown = (e) => { if (e.key === "Enter") { strip.navigate(url.value); url.blur(); } if (e.key === "Escape") url.blur(); };
+  function setAvatar(el, acct) {
+    el.textContent = "";
+    if (acct && acct.google && acct.google.photo) {
+      const img = document.createElement("img");
+      img.src = acct.google.photo; img.alt = ""; img.referrerPolicy = "no-referrer";
+      img.onerror = () => { el.textContent = (acct.google.name || acct.google.email || "?")[0].toUpperCase(); };
+      el.append(img);
+    } else el.textContent = acct && acct.google ? (acct.google.name || acct.google.email)[0].toUpperCase() : "?";
+  }
+  const item = (acct, isCur, s) => {
+    const el = document.createElement("div");
+    el.className = "mi";
+    const av = document.createElement("span"); av.className = "av"; setAvatar(av, acct);
+    const who = document.createElement("div"); who.className = "who";
+    const b = document.createElement("b"); b.textContent = acct.google ? (acct.google.name || acct.google.email) : acct.label;
+    const sm = document.createElement("small"); sm.textContent = acct.google ? `${acct.google.email} · ${acct.label} profile` : `${acct.label} profile · not signed in`;
+    who.append(b, sm);
+    const tag = document.createElement("span"); tag.className = "tag";
+    tag.textContent = (acct.id === s.defaultAccount ? `★ ${s.agentName}'s default` : "") + (isCur ? " ✓" : "");
+    el.append(av, who, tag);
+    el.onclick = () => { if (!isCur) strip.setTabAccount(acct.id); closeMenu(); };
+    el.oncontextmenu = (e) => { e.preventDefault(); strip.setDefaultAccount(acct.id); };
+    el.title = `Click: use this profile in this tab · Right-click: make it ${s.agentName}'s default`;
+    return el;
+  };
+  function renderMenu(s, cur) {
+    menu.classList.toggle("open", !!s.menuOpen);
+    if (!s.menuOpen) return;
+    menu.textContent = "";
+    const h = document.createElement("div"); h.className = "mh"; h.textContent = `PROFILES — ${s.agentName.toUpperCase()} BROWSES AS ONE OF THESE`;
+    menu.append(h);
+    for (const a of s.accounts) menu.append(item(a, cur && a.id === cur.id, s));
+    if (cur && !cur.google) {
+      const p = document.createElement("div"); p.className = "primary";
+      p.textContent = "Sign in to Google in this profile";
+      p.onclick = () => { strip.signIn(cur.id); closeMenu(); };
+      menu.append(p);
+    } else if (cur) {
+      const p = document.createElement("div"); p.className = "mi";
+      p.textContent = `Make this profile ${s.agentName}'s default`;
+      p.onclick = () => { strip.setDefaultAccount(cur.id); closeMenu(); };
+      menu.append(p);
+    }
+    menu.append(Object.assign(document.createElement("div"), { className: "sep" }));
+    const add = document.createElement("div"); add.className = "mi"; add.textContent = "＋ Add another Google account (new profile)";
+    const row = document.createElement("div"); row.id = "newAcctRow";
+    const inp = document.createElement("input"); inp.placeholder = "Profile name, e.g. Work — then Enter"; inp.spellcheck = false;
+    row.append(inp);
+    add.onclick = () => { row.style.display = "block"; inp.focus(); };
+    inp.onkeydown = (e) => {
+      if (e.key === "Enter" && inp.value.trim()) { strip.addAccount(inp.value.trim()); closeMenu(); }
+      if (e.key === "Escape") closeMenu();
+    };
+    menu.append(add, row);
+  }
+  const closeMenu = () => strip.menu(false);
+  $("profile").onclick = () => strip.menu(!(last && last.menuOpen));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && last && last.menuOpen) closeMenu(); });
+  document.addEventListener("mousedown", (e) => { if (last && last.menuOpen && !menu.contains(e.target) && !$("profile").contains(e.target)) closeMenu(); });
+
+  let last = null;
+  function render(s) {
+    if (!s) return;
+    last = s;
     box.textContent = "";
-    for (const t of tabs) {
+    for (const t of s.tabs) {
       const el = document.createElement("div");
-      el.className = "tab" + (t.id === active ? " on" : "");
+      el.className = "tab" + (t.id === s.active ? " on" : "");
       el.title = t.url;
       const title = document.createElement("span");
       title.className = "t";
-      title.textContent = t.title.startsWith("mekkana-tab-") ? "starting…" : t.title;
+      title.textContent = t.title === "starting…" ? "starting…" : t.title;
       el.append(title);
-      if (t.by) {
-        const by = document.createElement("span");
-        by.className = "by";
-        by.textContent = "#" + t.by;
-        el.append(by);
-      }
+      const chip = document.createElement("span");
+      chip.className = "chip";
+      chip.textContent = (t.by ? "#" + t.by + " " : "") + (s.accounts.length > 1 ? (s.accounts.find((a) => a.id === t.account) || {}).label || "" : "");
+      el.append(chip);
       const x = document.createElement("button");
       x.className = "x";
       x.textContent = "×";
@@ -51,7 +168,46 @@
       el.onclick = () => strip.select(t.id);
       box.append(el);
     }
-  });
+    // address bar: the active tab's real URL
+    if (!editing) url.value = s.url && !s.url.startsWith("data:") ? s.url : "";
+    $("lock").textContent = s.url.startsWith("https://") ? "🔒" : s.url.startsWith("http://") ? "⚠" : "";
+    $("back").disabled = !s.canBack;
+    $("fwd").disabled = !s.canForward;
+    // profile button (Chrome-style): who this tab is signed in as
+    const activeTab = s.tabs.find((t) => t.id === s.active);
+    const cur = s.accounts.find((a) => a.id === (activeTab ? activeTab.account : s.defaultAccount)) || s.accounts[0];
+    setAvatar($("profileAv"), cur);
+    $("profileText").textContent = cur && cur.google ? (cur.google.name || cur.google.email) : "Sign in";
+    $("profile").title = cur && cur.google ? `${cur.label} profile · ${cur.google.email}` : `${cur ? cur.label : ""} profile · not signed in to Google`;
+    renderMenu(s, cur);
+    // the agent's bookmarks
+    marks.style.display = s.bookmarksBar === false ? "none" : "";
+    document.getElementById("bars").style.height = s.bookmarksBar === false ? "74px" : "104px";
+    marks.textContent = "";
+    const lab = document.createElement("span");
+    lab.className = "label";
+    lab.textContent = "★";
+    marks.append(lab);
+    if (!s.bookmarks.length) {
+      const e = document.createElement("span");
+      e.className = "empty";
+      e.textContent = `${s.agentName} bookmarks the sites that help with tasks here`;
+      marks.append(e);
+    }
+    for (const b of s.bookmarks) {
+      const m = document.createElement("div");
+      m.className = "mark";
+      m.title = b.url + "  ·  used " + b.uses + "×";
+      m.textContent = b.title || b.host;
+      const n = document.createElement("span");
+      n.className = "n";
+      n.textContent = b.uses > 1 ? "×" + b.uses : "";
+      m.append(n);
+      m.onclick = () => strip.openBookmark(b.url);
+      marks.append(m);
+    }
+  }
+  strip.onTabs(render);
 </script>
 </body>
 </html>

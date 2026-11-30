@@ -1,7 +1,7 @@
 /**
  * Vision gateway — the display's camera socket ends here, in the backend.
  *
- *   display ──JPEG frames──▶ /vision/ws (Node) ──▶ Python :8010/ws (models)
+ *   display ──JPEG frames──▶ /vision/ws (Node) ──▶ Python models (private pipes)
  *   display ◀─labelled boxes── Node (face identity) ◀── detections + embeddings
  *
  * Python returns model output only. Node decides identity, saves new faces,
@@ -10,14 +10,14 @@
 
 const WebSocket = require("ws");
 
-const VISION_WS = process.env.JARVIS_VISION_WS || "ws://127.0.0.1:8010/ws";
+const { modelSocket } = require("./model-pipe");
 const MAX_INFLIGHT = 8;
 
 function attachVisionGateway({ identity, onFaces }) {
   const wss = new WebSocket.Server({ noServer: true });
 
   wss.on("connection", (client) => {
-    const upstream = new WebSocket(VISION_WS);
+    const upstream = modelSocket("/ws");
     const pending = []; // client messages waiting for upstream to open
     const inflight = []; // frames sent upstream, in order — replies come back in order
 

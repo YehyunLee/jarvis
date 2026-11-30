@@ -1,11 +1,12 @@
 <!doctype html>
 <html>
-<head><meta charset="utf-8" /><title>Mekkana</title>
+<head><meta charset="utf-8" /><title>Starting</title>
 <style>
   html, body { height: 100%; margin: 0; background: #02080c; color: #7dfff8; font: 13px "Space Mono", ui-monospace, monospace; }
   body { display: flex; align-items: center; justify-content: center; letter-spacing: 0.2em; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: #00fff7; margin-right: 12px; animation: p 1.2s infinite; box-shadow: 0 0 10px #00fff7; }
   @keyframes p { 50% { opacity: 0.25; } }
 </style></head>
-<body><div class="dot"></div>STARTING MEKKANA…</body>
+<body><div class="dot"></div><span id="t">STARTING…</span>
+<script>const n = new URLSearchParams(location.search).get("name"); if (n) { document.getElementById("t").textContent = `STARTING ${n.toUpperCase()}…`; document.title = n; }</script></body>
 </html>

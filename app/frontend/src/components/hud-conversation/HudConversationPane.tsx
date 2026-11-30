@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef } from "react";
 import type { HudLogEntry } from "../../lib/hud-bus";
 import { parseConversationLine } from "../../lib/chat-sessions";
 import "./hud-conversation.scss";
+import { agentAddressName } from "../../lib/agent-soul";
+import { stripVoiceCues } from "../../lib/hud-bus";
 
 export type HudConversationPaneProps = {
   entries: HudLogEntry[];
@@ -66,9 +68,9 @@ export function HudConversationPane({
             >
               <div className="hud-conversation-bubble">
                 <span className="hud-conversation-who">
-                  {t.role === "user" ? "You" : "Jarvis"}
+                  {t.role === "user" ? "You" : agentAddressName()}
                 </span>
-                <span className="hud-conversation-text">{t.text}</span>
+                <span className="hud-conversation-text">{t.role === "user" ? t.text : stripVoiceCues(t.text)}</span>
               </div>
             </div>
           ))

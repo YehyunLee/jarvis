@@ -14,9 +14,13 @@ import {
   type ChatSessionMessage,
 } from "../../lib/chat-sessions";
 import "./chat-panel.scss";
+import { agentAddressName } from "../../lib/agent-soul";
+import { stripVoiceCues } from "../../lib/hud-bus";
 
 export type ChatPanelProps = {
   onClose?: () => void;
+  /** Narrow column (e.g. beside the browser): just the conversation, no chat list */
+  compact?: boolean;
 };
 
 function formatTime(t: number) {
@@ -34,7 +38,7 @@ function formatTime(t: number) {
  * Back-and-forth chat: You → Jarvis → You → …
  * Sidebar sessions | turn transcript | composer.
  */
-export function ChatPanel({ onClose }: ChatPanelProps) {
+export function ChatPanel({ onClose, compact = false }: ChatPanelProps) {
   const boot = useMemo(() => ensureActiveSession(), []);
   const [sessions, setSessions] = useState<ChatSession[]>(boot.sessions);
   const [activeId, setActiveId] = useState(boot.activeId);
@@ -254,7 +258,7 @@ export function ChatPanel({ onClose }: ChatPanelProps) {
         }
       }}
     >
-      <aside className="jarvis-chat-sidebar" aria-label="Chats">
+      {!compact && <aside className="jarvis-chat-sidebar" aria-label="Chats">
         <div className="jarvis-chat-sidebar-top">
           <button type="button" className="jarvis-chat-new" onClick={newChat}>
             <FiPlus aria-hidden />
@@ -291,7 +295,7 @@ export function ChatPanel({ onClose }: ChatPanelProps) {
             Home
           </button>
         )}
-      </aside>
+      </aside>}
 
       <div className="jarvis-chat-main">
         <header className="jarvis-chat-screen-bar">
@@ -325,18 +329,18 @@ export function ChatPanel({ onClose }: ChatPanelProps) {
                     aria-hidden
                     data-role={m.role}
                   >
-                    {m.role === "user" ? "Y" : "J"}
+                    {m.role === "user" ? "Y" : agentAddressName().charAt(0).toUpperCase()}
                   </div>
                   <div className="jarvis-chat-turn-body">
                     <div className="jarvis-chat-turn-meta">
                       <span className="jarvis-chat-turn-name">
-                        {m.role === "user" ? "You" : "Jarvis"}
+                        {m.role === "user" ? "You" : agentAddressName()}
                       </span>
                       <time dateTime={new Date(m.t).toISOString()}>
                         {formatTime(m.t)}
                       </time>
                     </div>
-                    <div className="jarvis-chat-turn-text">{m.text}</div>
+                    <div className="jarvis-chat-turn-text">{m.role === "user" ? m.text : stripVoiceCues(m.text)}</div>
                   </div>
                 </article>
               ))}
@@ -344,13 +348,13 @@ export function ChatPanel({ onClose }: ChatPanelProps) {
               {awaitingReply ? (
                 <article className="jarvis-chat-turn jarvis-chat-turn--assistant is-waiting">
                   <div className="jarvis-chat-avatar" aria-hidden data-role="assistant">
-                    J
+                    {agentAddressName().charAt(0).toUpperCase()}
                   </div>
                   <div className="jarvis-chat-turn-body">
                     <div className="jarvis-chat-turn-meta">
-                      <span className="jarvis-chat-turn-name">Jarvis</span>
+                      <span className="jarvis-chat-turn-name">{agentAddressName()}</span>
                     </div>
-                    <div className="jarvis-chat-typing" aria-label="Jarvis is typing">
+                    <div className="jarvis-chat-typing" aria-label={`${agentAddressName()} is typing`}>
                       <span />
                       <span />
                       <span />

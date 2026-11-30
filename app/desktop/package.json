@@ -10,5 +10,8 @@
   },
   "devDependencies": {
     "electron": "45.3.2"
+  },
+  "dependencies": {
+    "ws": "^8.21.0"
   }
 }

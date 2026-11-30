@@ -249,6 +249,7 @@
 
 /* Alternating turns — You right, Jarvis left */
 .jarvis-chat-turn {
+  box-sizing: border-box; /* padding inside the width — no sideways overflow in narrow columns */
   display: flex;
   gap: 12px;
   width: 100%;
@@ -504,4 +505,11 @@
   .jarvis-chat-turn-body {
     max-width: calc(100% - 42px);
   }
+}
+
+.jarvis-chat-turn-text {
+  overflow-wrap: anywhere;
+}
+.jarvis-chat-transcript {
+  overflow-x: hidden;
 }

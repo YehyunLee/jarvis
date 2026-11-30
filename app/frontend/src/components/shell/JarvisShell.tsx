@@ -8,10 +8,12 @@ import type {
 import { clearSpeechCaption, getUi, onUi, setUi } from "../../lib/hud-bus";
 import { JarvisRail } from "./JarvisRail";
 import { ChatPanel } from "./ChatPanel";
+import { BrowserPage, onDesktopBrowser } from "./BrowserPage";
 import { LogsPanel } from "./LogsPanel";
 import { VisionDebugPanel } from "./VisionDebugPanel";
 import { AgentConfigPanel } from "../agent-config/AgentConfigPanel";
 import "./jarvis-shell.scss";
+import { agentCaptionTag } from "../../lib/agent-soul";
 
 export type JarvisShellProps = {
   children: ReactNode;
@@ -67,6 +69,9 @@ export function JarvisShell({
   );
 
   const goHome = useCallback(() => setActive("ar"), [setActive]);
+
+  // the desktop app takes you to the browser when a web task starts, and home when you close it
+  useEffect(() => onDesktopBrowser((show) => setActive(show ? "browser" : "ar")), [setActive]);
 
   useEffect(() => {
     if (openSettingsRequest > 0) setActive("settings");
@@ -149,6 +154,12 @@ export function JarvisShell({
           </div>
         )}
 
+        {active === "browser" && (
+          <div className="jarvis-page-view" aria-label="Browser">
+            <BrowserPage onClose={goHome} />
+          </div>
+        )}
+
         {active === "logs" && (
           <div className="jarvis-page-view" aria-label="Logs">
             <LogsPanel onClose={goHome} />
@@ -160,7 +171,7 @@ export function JarvisShell({
             <div className="jarvis-vision-full">
               <header className="jarvis-vision-full-bar">
                 <div>
-                  <span className="jarvis-chat-kicker">JARVIS</span>
+                  <span className="jarvis-chat-kicker">{agentCaptionTag()}</span>
                   <h1>Vision</h1>
                 </div>
                 <button

@@ -7,7 +7,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const SOUL_PATH = path.join(__dirname, "..", "agents", "jarvis.soul.json");
+const { soulPath } = require("./agent"); // the active agent's file (agents/index.json)
 const BASE_GREETINGS = ["hi", "hey", "hello", "ok", "okay", "yo", "morning", "evening", "afternoon", "there", "oi", "hiya"];
 
 const norm = (s) =>
@@ -34,7 +34,7 @@ function editDistance(a, b) {
 
 function loadWake() {
   try {
-    return JSON.parse(fs.readFileSync(SOUL_PATH, "utf8")).wake || {};
+    return JSON.parse(fs.readFileSync(soulPath(), "utf8")).wake || {};
   } catch {
     return {};
   }
@@ -81,7 +81,7 @@ let cached = { mtime: 0, match: null };
 function wakeMatcher() {
   let mtime = 0;
   try {
-    mtime = fs.statSync(SOUL_PATH).mtimeMs;
+    mtime = fs.statSync(soulPath()).mtimeMs;
   } catch {
     /* ignore */
   }

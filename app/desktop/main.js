@@ -1,78 +1,126 @@
 /**
- * Mekkana desktop — one window, two halves:
+ * Mekkana desktop — the whole thing runs from here.
  *
- *   left   the HUD (the React app the backend serves on :3001, or Vite :5173 with --dev)
- *   right  the TASK BROWSER: real Chromium tabs the agent's browser subagents drive,
- *          in plain view, so you can watch and take over (logins, CAPTCHAs, payments)
+ *   window   left: the HUD · right: the TASK BROWSER (real Chromium tabs her browser
+ *            subagents drive, in plain view — watch, or take over for logins/CAPTCHAs)
+ *   inside   this main process starts and supervises every service (app/stack.js)
+ *            and drives the task tabs itself with Electron's own API: load, read,
+ *            run script, click / type with real input events, screenshot
+ *   bridge   the backend is forked with a private parent↔child IPC channel; its
+ *            browser subagents ask for tabs over that channel. No debugging port,
+ *            no control port, no token — nothing else on the machine can drive it,
+ *            and only the task tabs can be driven, never the HUD.
  *
- * How the backend drives it:
- *   - Chrome DevTools Protocol on 127.0.0.1:9333 (Playwright connectOverCDP)
- *   - a tiny control API on 127.0.0.1:9334 to open / focus / close task tabs
- *     (each browser subagent gets its own tab)
- * Both listen on localhost only.
+ *   no ports the HUD is served at mekkana://app/; its requests and WebSockets reach
+ *            the backend's HTTP server through virtual connections over the same
+ *            private channel (tunnel.js). The backend runs the Python models as its
+ *            own child over private pipes. Nothing listens on the network.
  *
- * It starts the whole stack (start.js) unless it's already running.
- * Cmd/Ctrl+B shows or hides the task browser.
+ * Outside this process only what must be separate programs: the backend (Node,
+ * its native modules), the models (Python) and Ollama. Cmd/Ctrl+B toggles the browser.
  */
 
-const { app, BaseWindow, WebContentsView, ipcMain, session, Menu, shell } = require("electron");
-const { spawn, execFileSync } = require("child_process");
-const http = require("http");
+const { app, BaseWindow, WebContentsView, ipcMain, session, Menu, shell, protocol, dialog, clipboard } = require("electron");
 const path = require("path");
+const { startStack } = require("../stack");
+const tunnel = require("./tunnel");
+const agent = require("../backend/agent"); // name + persona come from the active agent file
+
+// The HUD lives at mekkana://app/ — a secure origin (camera/mic allowed) whose
+// requests never touch the network: they go to the backend over the private channel
+protocol.registerSchemesAsPrivileged([
+  { scheme: "mekkana", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true, codeCache: true } },
+]);
 
 const DEV = process.argv.includes("--dev");
-const ROOT = path.join(__dirname, "..", "..");
-const APP_URL = DEV ? "http://localhost:5173" : "http://localhost:3001";
-const CDP_PORT = Number(process.env.MEKKANA_CDP_PORT || 9333);
-const CONTROL_PORT = Number(process.env.MEKKANA_CONTROL_PORT || 9334);
-const STRIP_H = 40;
+const STRIP_H = 104; // tabs + address bar + bookmarks bar
 const TASK_PARTITION = "persist:mekkana-tasks"; // task tabs never share cookies with the HUD
-
-// The agent attaches over CDP — localhost only
-app.commandLine.appendSwitch("remote-debugging-port", String(CDP_PORT));
-app.commandLine.appendSwitch("remote-debugging-address", "127.0.0.1");
 
 let win = null;
 let hud = null;
 let strip = null;
-let stack = null; // start.js child, if we launched it
+let stack = null; // the services this app started
+let quitting = false;
 const tabs = new Map(); // id → { view, title, url, by }
 let active = null;
-let paneOpen = false;
+let paneOpen = false; // the HUD's Browser page is showing
+let browserRect = null; // where the HUD reserved room for the browser (window coords)
+let menuOpen = false; // the profile menu drops down over the page
 let nextId = 1;
+let agentBookmarks = []; // the backend's list (sites her subagents found useful)
 
-/* ── the stack ───────────────────────────────────────────────────────────── */
+/* ── browser accounts: one profile (partition) each; you sign in, she picks ── */
 
-const up = (url) =>
-  new Promise((resolve) => {
-    const req = http.get(url, (res) => (res.resume(), resolve(res.statusCode < 500)));
-    req.on("error", () => resolve(false));
-    req.setTimeout(1500, () => (req.destroy(), resolve(false)));
-  });
-
-function nodeBinary() {
-  // the backend's native modules are built for the system Node, not Electron's
-  for (const p of [process.env.MEKKANA_NODE, "/opt/homebrew/bin/node", "/usr/local/bin/node"]) if (p) try { execFileSync(p, ["-v"]); return p; } catch {}
+const ACCOUNTS_FILE = path.join(__dirname, "..", "backend", "data", "browser-accounts.json");
+const SETTINGS_FILE = path.join(__dirname, "..", "backend", "data", "browser-settings.json");
+const SEARCH = {
+  google: "https://www.google.com/search?q=",
+  bing: "https://www.bing.com/search?q=",
+  duckduckgo: "https://duckduckgo.com/?q=",
+};
+let browserSettings = { home: "https://www.google.com/", search: "google", bookmarksBar: true };
+try {
+  browserSettings = { ...browserSettings, ...JSON.parse(require("fs").readFileSync(SETTINGS_FILE, "utf8")) };
+} catch {}
+const saveBrowserSettings = () => {
+  require("fs").mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true });
+  require("fs").writeFileSync(SETTINGS_FILE, JSON.stringify(browserSettings, null, 2));
+};
+const stripHeight = () => (browserSettings.bookmarksBar ? STRIP_H : STRIP_H - 30);
+let accounts = { default: "default", list: [{ id: "default", label: "Default", partition: TASK_PARTITION }] };
+try {
+  accounts = JSON.parse(require("fs").readFileSync(ACCOUNTS_FILE, "utf8"));
+} catch {}
+const saveAccounts = () => {
+  require("fs").mkdirSync(path.dirname(ACCOUNTS_FILE), { recursive: true });
+  require("fs").writeFileSync(ACCOUNTS_FILE, JSON.stringify(accounts, null, 2), { mode: 0o600 });
+};
+const accountFor = (idOrLabel) => {
+  const k = String(idOrLabel || "").toLowerCase();
+  return accounts.list.find((a) => a.id === k || a.label.toLowerCase() === k) || accounts.list.find((a) => a.id === accounts.default) || accounts.list[0];
+};
+const guarded = new Set();
+function guardPartition(partition) {
+  if (guarded.has(partition)) return;
+  guarded.add(partition);
+  session.fromPartition(partition).setPermissionRequestHandler((_wc, _p, cb) => cb(false)); // no camera/mic/etc for web pages
+}
+/* Who is signed in to Google in a profile — read from that profile's own session,
+   the same account list Chrome's profile button shows */
+const googleWho = new Map(); // account id → { email, name, photo } | null
+async function refreshGoogleAccount(acct) {
   try {
-    return execFileSync("/bin/sh", ["-lc", "command -v node"], { encoding: "utf8" }).trim() || "node";
+    const r = await session.fromPartition(acct.partition).fetch("https://accounts.google.com/ListAccounts?gpsia=1&source=ChromiumBrowser&json=standard", { method: "POST", credentials: "include" });
+    const raw = await r.text();
+    const data = JSON.parse(raw.slice(raw.indexOf("[")));
+    const first = (data[1] || []).find((a) => Array.isArray(a) && a[3]);
+    const who = first ? { name: first[2] || "", email: first[3], photo: first[4] || null } : null;
+    const before = JSON.stringify(googleWho.get(acct.id) || null);
+    googleWho.set(acct.id, who);
+    if (JSON.stringify(who) !== before) pushState();
+    return who;
   } catch {
-    return "node";
+    return googleWho.get(acct.id) || null;
   }
 }
+const refreshAllGoogle = () => Promise.all(accounts.list.map(refreshGoogleAccount));
 
-async function ensureStack() {
-  if (await up("http://127.0.0.1:3001/health")) return console.log("[desktop] stack already running");
-  console.log("[desktop] starting the stack (start.js)…");
-  stack = spawn(nodeBinary(), [path.join(ROOT, "start.js"), ...(DEV ? ["--dev"] : [])], { cwd: ROOT, stdio: "inherit" });
-  stack.on("exit", (code) => {
-    console.log(`[desktop] stack exited (${code})`);
-    stack = null;
-  });
-  for (let i = 0; i < 240; i++) {
-    if ((await up("http://127.0.0.1:3001/health")) && (!DEV || (await up(APP_URL)))) return;
-    await new Promise((r) => setTimeout(r, 500));
-  }
-  throw new Error("the stack didn't come up on :3001");
+/** Chrome-style "Sign in": Google's own sign-in page in that profile; you sign in yourself */
+function signIn(accountId) {
+  const acct = accountFor(accountId);
+  openTab({ url: "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fwww.google.com%2F", account: acct.id });
+}
+
+function addAccount(label) {
+  const clean = String(label || "").trim().slice(0, 30);
+  if (!clean) return null;
+  const id = clean.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || `acct-${Date.now()}`;
+  if (!accounts.list.some((a) => a.id === id)) accounts.list.push({ id, label: clean, partition: `persist:mekkana-acct-${id}` });
+  saveAccounts();
+  // you sign in yourself, in that account's own profile
+  openTab({ url: "https://accounts.google.com/", account: id });
+  pushState();
+  return id;
 }
 
 /* ── layout ──────────────────────────────────────────────────────────────── */
@@ -80,38 +128,63 @@ async function ensureStack() {
 function layout() {
   if (!win) return;
   const { width, height } = win.getContentBounds();
-  const right = paneOpen ? Math.round(width * 0.42) : 0;
-  hud.setBounds({ x: 0, y: 0, width: width - right, height });
-  strip.setBounds(paneOpen ? { x: width - right, y: 0, width: right, height: STRIP_H } : { x: 0, y: 0, width: 0, height: 0 });
+  // the HUD is the main window, always full size; the browser views sit in the
+  // area its Browser page reserves (chat stays in the HUD's right-most column)
+  hud.setBounds({ x: 0, y: 0, width, height });
+  const r = paneOpen && browserRect ? browserRect : null;
+  strip.setVisible(!!r);
+  if (r) strip.setBounds({ x: r.x, y: r.y, width: r.width, height: menuOpen ? Math.min(r.height, stripHeight() + 320) : stripHeight() });
+  if (r && menuOpen) win.contentView.addChildView(strip); // keep the menu above the page
   for (const [id, t] of tabs) {
-    const show = paneOpen && id === active;
+    const show = !!r && id === active;
     t.view.setVisible(show);
-    if (show) t.view.setBounds({ x: width - right, y: STRIP_H, width: right, height: height - STRIP_H });
+    if (show) t.view.setBounds({ x: r.x, y: r.y + stripHeight(), width: r.width, height: Math.max(0, r.height - stripHeight()) });
   }
 }
 
 function pushState() {
   if (!strip) return;
+  const t = active ? tabs.get(active) : null;
+  const nav = t?.view.webContents.navigationHistory;
   strip.webContents.send("tabs", {
     active,
-    tabs: [...tabs].map(([id, t]) => ({ id, title: t.title || "New tab", url: t.url || "", by: t.by || null })),
+    url: t ? t.url : "",
+    canBack: !!nav?.canGoBack(),
+    canForward: !!nav?.canGoForward(),
+    tabs: [...tabs].map(([id, x]) => ({ id, title: x.title || "New tab", url: x.url || "", by: x.by || null, account: x.account })),
+    accounts: accounts.list.map((a) => ({ id: a.id, label: a.label, google: googleWho.get(a.id) || null })),
+    menuOpen,
+    defaultAccount: accounts.default,
+    agentName: agent.agentName(),
+    bookmarksBar: browserSettings.bookmarksBar !== false,
+    bookmarks: agentBookmarks.map((b) => ({ url: b.url, title: b.title, host: b.host, uses: b.uses })),
   });
 }
 
+/** Show / leave the browser — by switching the HUD's page (the HUD owns which page shows) */
 function setPane(open) {
-  paneOpen = open;
+  if (!!open === paneOpen && (!open || browserRect)) return layout(), pushState();
+  hud?.webContents.send("browser:show", !!open);
+}
+
+ipcMain.on("browser:bounds", (e, rect) => {
+  if (e.sender !== hud?.webContents) return;
+  browserRect = rect && rect.width > 0 && rect.height > 0 ? rect : null;
+  paneOpen = !!browserRect;
   layout();
   pushState();
-}
+});
 
 /* ── task tabs ───────────────────────────────────────────────────────────── */
 
-function openTab({ url, by } = {}) {
+function openTab({ url, by, account } = {}) {
   const id = String(nextId++);
+  const acct = accountFor(account);
+  guardPartition(acct.partition);
   const view = new WebContentsView({
-    webPreferences: { partition: TASK_PARTITION, sandbox: true, contextIsolation: true },
+    webPreferences: { partition: acct.partition, sandbox: true, contextIsolation: true },
   });
-  const t = { view, title: by ? `Task ${by}` : "New tab", url: "", by: by || null };
+  const t = { view, title: by ? `Task ${by}` : "New tab", url: "", by: by || null, account: acct.id };
   tabs.set(id, t);
   win.contentView.addChildView(view);
   const wc = view.webContents;
@@ -119,13 +192,61 @@ function openTab({ url, by } = {}) {
   wc.on("did-navigate", (_e, u) => ((t.url = u), pushState()));
   wc.on("did-navigate-in-page", (_e, u) => ((t.url = u), pushState()));
   // popups open as another task tab instead of a stray window
-  wc.setWindowOpenHandler(({ url: u }) => (openTab({ url: u, by: t.by }), { action: "deny" }));
-  // a marker page the backend uses to find this exact tab over CDP
-  const marker = `mekkana-tab-${id}`;
-  wc.loadURL(url || `data:text/html,<title>${marker}</title><body style="background:%2302080c"></body>`);
+  wc.setWindowOpenHandler(({ url: u }) => (openTab({ url: u, by: t.by, account: t.account }), { action: "deny" }));
+  wc.on("did-stop-loading", () => {
+    pushState();
+    // after signing in / out on a Google page, re-read who this profile is
+    if (/(^|\.)google\.[a-z.]+$/.test((() => { try { return new URL(wc.getURL()).hostname; } catch { return ""; } })())) refreshGoogleAccount(acct);
+  });
+  wc.loadURL(url || `data:text/html,<title>starting…</title><body style="background:%2302080c"></body>`);
   active = id;
   setPane(true);
-  return { id, marker };
+  return { id };
+}
+
+/* ── driving a tab from inside (what the backend's browser subagents call) ── */
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Load a URL; resolves when the DOM is ready (or after timeoutMs) */
+function gotoTab(t, url, timeoutMs = 20000) {
+  const wc = t.view.webContents;
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (ok, error) => {
+      if (done) return;
+      done = true;
+      wc.removeListener("dom-ready", onReady);
+      wc.removeListener("did-fail-load", onFail);
+      resolve({ ok, error: error || null, url: wc.getURL(), title: wc.getTitle() });
+    };
+    const onReady = () => finish(true);
+    const onFail = (_e, code, desc, _u, isMainFrame) => isMainFrame && code !== -3 && finish(false, desc); // -3 = aborted by a redirect
+    wc.on("dom-ready", onReady);
+    wc.on("did-fail-load", onFail);
+    setTimeout(() => finish(false, "timed out"), timeoutMs);
+    wc.loadURL(url).catch(() => {});
+  });
+}
+
+/** Real input events into the page (sites can't tell them from a person's) */
+async function clickTab(t, x, y) {
+  const wc = t.view.webContents;
+  for (const type of ["mouseMove", "mouseDown", "mouseUp"]) {
+    wc.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button: "left", clickCount: 1 });
+    await sleep(30);
+  }
+}
+async function typeTab(t, text) {
+  const wc = t.view.webContents;
+  for (const ch of String(text)) {
+    if (ch === "\n") {
+      wc.sendInputEvent({ type: "keyDown", keyCode: "Return" });
+      wc.sendInputEvent({ type: "char", keyCode: "\r" });
+      wc.sendInputEvent({ type: "keyUp", keyCode: "Return" });
+    } else wc.sendInputEvent({ type: "char", keyCode: ch });
+    await sleep(15);
+  }
 }
 
 function closeTab(id) {
@@ -135,7 +256,6 @@ function closeTab(id) {
   t.view.webContents.close();
   tabs.delete(id);
   if (active === id) active = [...tabs.keys()].pop() || null;
-  if (!tabs.size) paneOpen = false;
   layout();
   pushState();
   return true;
@@ -149,36 +269,100 @@ function focusTab(id) {
   return true;
 }
 
-/* ── control API (backend → desktop), localhost only ─────────────────────── */
+/* ── the bridge: the backend's browser subagents ask, this process does ──── */
 
-function controlServer() {
-  const json = (res, code, body) => (res.writeHead(code, { "Content-Type": "application/json" }), res.end(JSON.stringify(body)));
-  const srv = http.createServer((req, res) => {
-    let raw = "";
-    req.on("data", (c) => (raw += c));
-    req.on("end", () => {
-      let body = {};
-      try {
-        body = raw ? JSON.parse(raw) : {};
-      } catch {}
-      const m = req.url.match(/^\/tabs(?:\/(\d+))?(\/focus)?$/);
-      if (req.url === "/health") return json(res, 200, { ok: true, cdp: `http://127.0.0.1:${CDP_PORT}`, tabs: tabs.size });
-      if (!m) return json(res, 404, { error: "not found" });
-      if (req.method === "GET" && !m[1]) return json(res, 200, { tabs: [...tabs].map(([id, t]) => ({ id, title: t.title, url: t.url, by: t.by })) });
-      if (req.method === "POST" && !m[1]) return json(res, 200, openTab(body));
-      if (req.method === "POST" && m[1] && m[2]) return json(res, focusTab(m[1]) ? 200 : 404, { ok: tabs.has(m[1]) });
-      if (req.method === "DELETE" && m[1]) return json(res, closeTab(m[1]) ? 200 : 404, { ok: true });
-      json(res, 405, { error: "method not allowed" });
-    });
+async function handleOp(op, a = {}) {
+  if (op === "health") return { ok: true, tabs: tabs.size };
+  if (op === "accounts") {
+    await refreshAllGoogle();
+    return { accounts: accounts.list.map((a) => ({ id: a.id, label: a.label, email: googleWho.get(a.id)?.email || null, name: googleWho.get(a.id)?.name || null })), default: accounts.default };
+  }
+  if (op === "open") return openTab(a);
+  if (op === "list") return { tabs: [...tabs].map(([i, t]) => ({ id: i, title: t.title, url: t.url, by: t.by })) };
+  const t = tabs.get(String(a.id));
+  if (!t) throw new Error(`no tab ${a.id}`);
+  const wc = t.view.webContents;
+  switch (op) {
+    case "close":
+      return { ok: closeTab(String(a.id)) };
+    case "focus":
+      return { ok: focusTab(String(a.id)) };
+    case "info":
+      return { url: wc.getURL(), title: wc.getTitle(), loading: wc.isLoading() };
+    case "goto":
+      return gotoTab(t, String(a.url), Number(a.timeout_ms) || 20000);
+    case "back":
+      if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
+      await sleep(800);
+      return { ok: true, url: wc.getURL() };
+    case "eval": // runs in the PAGE (the tab's own sandboxed world)
+      return { result: await wc.executeJavaScript(String(a.script), true) };
+    case "click":
+      await clickTab(t, a.x, a.y);
+      return { ok: true };
+    case "type":
+      await typeTab(t, a.text || "");
+      return { ok: true };
+    case "screenshot": {
+      const img = await wc.capturePage();
+      return { png: img.toPNG().toString("base64"), size: img.getSize() };
+    }
+    default:
+      throw new Error(`unknown op ${op}`);
+  }
+}
+
+/** Each (re)start of the backend gets a fresh private channel */
+function attachBackend(child) {
+  tunnel.attach(child);
+  child.on("message", async (msg) => {
+    if (msg?.type === "desktop:notify" && msg.kind === "bookmarks") {
+      agentBookmarks = Array.isArray(msg.payload) ? msg.payload : [];
+      return pushState();
+    }
+    if (!msg || msg.type !== "desktop:call") return;
+    let reply;
+    try {
+      reply = { type: "desktop:reply", id: msg.id, ok: true, result: await handleOp(msg.op, msg.args) };
+    } catch (e) {
+      reply = { type: "desktop:reply", id: msg.id, ok: false, error: String(e.message || e) };
+    }
+    if (child.connected) child.send(reply);
   });
-  srv.listen(CONTROL_PORT, "127.0.0.1", () => console.log(`[desktop] control API on http://127.0.0.1:${CONTROL_PORT} · CDP on :${CDP_PORT}`));
-  srv.on("error", (e) => console.log(`[desktop] control API failed: ${e.message}`));
+  child.on("spawn", () => child.connected && child.send({ type: "desktop:hello" }));
 }
 
 /* ── window ──────────────────────────────────────────────────────────────── */
 
+/** until the backend answers over the private channel */
+async function waitForBackend() {
+  let last = "";
+  for (let i = 0; i < 240; i++) {
+    if (tunnel.ready()) {
+      try {
+        if ((await tunnel.ping("/health")) === 200) return;
+      } catch (e) {
+        if (e.message !== last) console.log(`[desktop] backend not answering yet: ${(last = e.message)}`);
+      }
+    }
+    await sleep(500);
+  }
+  throw new Error("the backend didn't come up");
+}
+
+/** until the HUD page answers */
+async function waitFor(url) {
+  for (let i = 0; i < 240; i++) {
+    try {
+      if ((await fetch(url, { signal: AbortSignal.timeout(1500) })).ok) return;
+    } catch {}
+    await sleep(500);
+  }
+  throw new Error(`${url} didn't come up`);
+}
+
 async function createWindow() {
-  win = new BaseWindow({ width: 1600, height: 950, minWidth: 900, minHeight: 600, backgroundColor: "#02080c", title: "Mekkana" });
+  win = new BaseWindow({ width: 1600, height: 950, minWidth: 900, minHeight: 600, backgroundColor: "#02080c", title: agent.agentName() });
 
   // HUD: camera + mic for the app itself only
   session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => {
@@ -187,33 +371,77 @@ async function createWindow() {
   });
   session.defaultSession.setPermissionCheckHandler((wc, permission) => wc === hud?.webContents && ["media", "microphone", "camera"].includes(permission));
   // task tabs: nothing sensitive is granted automatically
-  session.fromPartition(TASK_PARTITION).setPermissionRequestHandler((_wc, _p, cb) => cb(false));
+  for (const a of accounts.list) guardPartition(a.partition);
 
-  hud = new WebContentsView({ webPreferences: { contextIsolation: true, sandbox: true } });
+  hud = new WebContentsView({ webPreferences: { preload: path.join(__dirname, "hud-preload.js"), contextIsolation: true, sandbox: true } });
   strip = new WebContentsView({ webPreferences: { preload: path.join(__dirname, "strip-preload.js"), contextIsolation: true, sandbox: true } });
+  strip.setBackgroundColor("#00000000"); // see-through below the bars, so the profile menu floats over the page
   win.contentView.addChildView(hud);
   win.contentView.addChildView(strip);
+  // the HUD's own errors show up in the app's log
+  hud.webContents.on("did-fail-load", (_e, code, desc, url) => console.log(`[hud] failed to load ${url}: ${desc} (${code})`));
+  hud.webContents.on("console-message", (e) => {
+    const level = e.level ?? e.params?.level;
+    if (level === "error" || level === 3) console.log(`[hud] ${e.message ?? e.params?.message}`);
+  });
+  hud.webContents.on("did-finish-load", () => console.log(`[hud] loaded ${hud.webContents.getURL()}`));
   hud.webContents.setWindowOpenHandler(({ url }) => (shell.openExternal(url), { action: "deny" }));
   strip.webContents.loadFile(path.join(__dirname, "strip.html"));
   strip.webContents.on("did-finish-load", pushState);
   win.on("resize", layout);
   win.on("closed", () => (win = null));
   layout();
+  refreshAllGoogle(); // who's signed in to each profile, for the profile button
 
-  hud.webContents.loadFile(path.join(__dirname, "starting.html"));
+  hud.webContents.loadFile(path.join(__dirname, "starting.html"), { query: { name: agent.agentName() } });
+  hud.webContents.on("page-title-updated", (e) => (e.preventDefault(), win?.setTitle(agent.agentName())));
   try {
-    await ensureStack();
-    await hud.webContents.loadURL(APP_URL);
+    stack = await startStack({ dev: DEV, ipc: true, onBackend: attachBackend, log: (name, line) => console.log(`[${name}] ${line}`) });
+    if (DEV) await waitFor(stack.url);
+    else await waitForBackend();
+    await hud.webContents.loadURL(stack.url);
   } catch (e) {
-    hud.webContents.loadURL(`data:text/html,<body style="background:%2302080c;color:%237dfff8;font:14px monospace;padding:40px">Couldn't start Mekkana: ${encodeURIComponent(e.message)}</body>`);
+    hud.webContents.loadURL(`data:text/html,<body style="background:%2302080c;color:%237dfff8;font:14px monospace;padding:40px">Couldn't start ${agent.agentName()}: ${encodeURIComponent(e.message).replace(/%0A/g, '<br>')}</body>`);
   }
 }
 
-ipcMain.on("strip", (_e, msg) => {
+ipcMain.on("strip", (e, msg) => {
+  if (e.sender !== strip?.webContents) return;
+  const t = active ? tabs.get(active) : null;
   if (msg?.type === "select") focusTab(String(msg.id));
   else if (msg?.type === "close") closeTab(String(msg.id));
-  else if (msg?.type === "new") openTab({ url: "https://www.bing.com" });
+  else if (msg?.type === "new") openTab({ url: browserSettings.home || "https://www.google.com/", account: t?.account });
   else if (msg?.type === "hide") setPane(false);
+  else if (msg?.type === "navigate") {
+    // what you type in the address bar: a URL, a bare domain, or a search
+    let v = String(msg.url || "").trim();
+    if (!v) return;
+    if (!/^[a-z]+:\/\//i.test(v)) v = /^[^\s]+\.[a-z]{2,}(\/.*)?$/i.test(v) ? `https://${v}` : `${SEARCH[browserSettings.search] || SEARCH.google}${encodeURIComponent(v)}`;
+    if (!/^https?:\/\//i.test(v)) return; // web pages only
+    if (t) t.view.webContents.loadURL(v).catch(() => {});
+    else openTab({ url: v });
+  } else if (msg?.type === "back") t?.view.webContents.navigationHistory.goBack();
+  else if (msg?.type === "forward") t?.view.webContents.navigationHistory.goForward();
+  else if (msg?.type === "reload") t?.view.webContents.reload();
+  else if (msg?.type === "bookmark") /^https?:\/\//i.test(msg.url || "") && openTab({ url: msg.url, account: t?.account });
+  else if (msg?.type === "addAccount") addAccount(msg.label);
+  else if (msg?.type === "signIn") signIn(msg.id || t?.account);
+  else if (msg?.type === "menu") {
+    menuOpen = !!msg.open;
+    if (menuOpen) refreshAllGoogle();
+    layout();
+    pushState();
+  }
+  else if (msg?.type === "defaultAccount" && accounts.list.some((a) => a.id === msg.id)) {
+    accounts.default = msg.id;
+    saveAccounts();
+    pushState();
+  } else if (msg?.type === "tabAccount" && t && accounts.list.some((a) => a.id === msg.id) && msg.id !== t.account) {
+    // reopen this page in another account's profile
+    const url = t.url;
+    closeTab(active);
+    openTab({ url, account: msg.id });
+  }
 });
 
 Menu.setApplicationMenu(
@@ -223,7 +451,8 @@ Menu.setApplicationMenu(
     {
       label: "View",
       submenu: [
-        { label: "Task browser", accelerator: "CmdOrCtrl+B", click: () => setPane(!paneOpen) },
+        { label: "Browser", accelerator: "CmdOrCtrl+B", click: () => setPane(!paneOpen) },
+        { label: "Pair a phone…", click: pairPhone },
         { label: "Reload HUD", accelerator: "CmdOrCtrl+R", click: () => hud?.webContents.reload() },
         { label: "HUD DevTools", accelerator: "Alt+CmdOrCtrl+I", click: () => hud?.webContents.openDevTools({ mode: "detach" }) },
         { role: "togglefullscreen" },
@@ -233,9 +462,113 @@ Menu.setApplicationMenu(
   ])
 );
 
+/* ── pairing the phone app (its one link to this Mac) ───────────────────── */
+
+function pairPhone() {
+  const { linkConfig, addresses } = require("../backend/link");
+  const cfg = linkConfig();
+  const { tailscale, lan } = addresses();
+  const where = tailscale.length ? tailscale.map((a) => `${a}:${cfg.port}   (Tailscale — encrypted)`) : lan.map((a) => `${a}:${cfg.port}   (Wi-Fi — install Tailscale to encrypt it)`);
+  dialog
+    .showMessageBox(win, {
+      type: "info",
+      title: "Pair a phone",
+      message: `Open ${agent.agentName()} on the phone and enter:`,
+      detail: `Mac address:\n${where.join("\n") || "(no network found)"}\n\nPairing code:\n${cfg.code}\n\nThe phone's HUD and task browser then run through this one link.`,
+      buttons: ["Copy code", "Done"],
+      defaultId: 1,
+    })
+    .then(({ response }) => response === 0 && clipboard.writeText(cfg.code));
+}
+
+/* ── Settings → Browser (asked by the HUD's Settings panel) ───────────────── */
+
+const settingsView = () => ({
+  settings: browserSettings,
+  engines: Object.keys(SEARCH),
+  profiles: accounts.list.map((a) => ({ id: a.id, label: a.label, google: googleWho.get(a.id) || null, isDefault: a.id === accounts.default })),
+});
+ipcMain.handle("browser:settings", async (e, patch) => {
+  if (e.sender !== hud?.webContents) throw new Error("not allowed");
+  if (patch && typeof patch === "object") {
+    if (typeof patch.home === "string" && /^https?:\/\//i.test(patch.home.trim())) browserSettings.home = patch.home.trim();
+    if (typeof patch.search === "string" && SEARCH[patch.search]) browserSettings.search = patch.search;
+    if (typeof patch.bookmarksBar === "boolean") browserSettings.bookmarksBar = patch.bookmarksBar;
+    saveBrowserSettings();
+    layout();
+    pushState();
+  } else await refreshAllGoogle();
+  return settingsView();
+});
+ipcMain.handle("browser:profile", async (e, { op, id, label } = {}) => {
+  if (e.sender !== hud?.webContents) throw new Error("not allowed");
+  const acct = accounts.list.find((a) => a.id === id);
+  if (op === "signIn" && acct) signIn(acct.id), setPane(true);
+  else if (op === "add" && label) addAccount(label), setPane(true);
+  else if (op === "default" && acct) (accounts.default = acct.id), saveAccounts();
+  else if (op === "clear" && acct) {
+    // cookies, cache, sign-ins and site storage for this profile only
+    await session.fromPartition(acct.partition).clearStorageData();
+    await session.fromPartition(acct.partition).clearCache();
+    googleWho.set(acct.id, null);
+  } else if (op === "remove" && acct && acct.id !== "default") {
+    for (const [tid, x] of [...tabs]) if (x.account === acct.id) closeTab(tid);
+    await session.fromPartition(acct.partition).clearStorageData();
+    accounts.list = accounts.list.filter((a) => a.id !== acct.id);
+    if (accounts.default === acct.id) accounts.default = "default";
+    saveAccounts();
+    googleWho.delete(acct.id);
+  }
+  pushState();
+  return settingsView();
+});
+
+/* ── the HUD's WebSockets, relayed over virtual connections ──────────────── */
+
+const hudSockets = new Map(); // id → ws client
+ipcMain.on("hudws", (e, msg) => {
+  if (e.sender !== hud?.webContents) return; // only the HUD
+  const emit = (ev) => !e.sender.isDestroyed() && e.sender.send("hudws:event", { id: msg.id, ...ev });
+  if (msg.op === "open") {
+    let ws;
+    try {
+      ws = tunnel.openSocket(String(msg.path), msg.protocols);
+    } catch (err) {
+      emit({ kind: "error", message: String(err.message) });
+      return emit({ kind: "close", code: 1006 });
+    }
+    hudSockets.set(msg.id, ws);
+    ws.on("open", () => emit({ kind: "open", protocol: ws.protocol }));
+    ws.on("message", (data, isBinary) => emit({ kind: "message", data: isBinary ? new Uint8Array(data) : data.toString(), binary: isBinary }));
+    ws.on("error", (err) => emit({ kind: "error", message: String(err.message) }));
+    ws.on("close", (code, reason) => {
+      hudSockets.delete(msg.id);
+      emit({ kind: "close", code, reason: reason.toString() });
+    });
+  } else if (msg.op === "send") {
+    const ws = hudSockets.get(msg.id);
+    if (ws?.readyState === 1) ws.send(msg.binary ? Buffer.from(msg.data) : msg.data, { binary: !!msg.binary });
+  } else if (msg.op === "close") {
+    const ws = hudSockets.get(msg.id);
+    try {
+      ws?.close(msg.code || 1000, msg.reason || "");
+    } catch {
+      ws?.terminate();
+    }
+  }
+});
+
 app.whenReady().then(() => {
-  controlServer();
+  // every mekkana://app/… request → the backend's HTTP server, over the private channel
+  protocol.handle("mekkana", (request) =>
+    tunnel.fetchInternal(request).catch((err) => new Response(`backend unavailable: ${err.message}`, { status: 502 }))
+  );
   createWindow();
 });
 app.on("window-all-closed", () => app.quit());
-app.on("before-quit", () => stack?.kill("SIGTERM")); // start.js stops every service it started
+app.on("before-quit", (e) => {
+  if (quitting || !stack) return;
+  e.preventDefault(); // stop every service first, then really quit
+  quitting = true;
+  stack.stop().finally(() => app.quit());
+});

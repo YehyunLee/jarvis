@@ -10,7 +10,7 @@
  *   telemetry  in memory   what the display is sensing (vision, perception, logs…)
  */
 
-const PAGES = ["ar", "chat", "logs", "vision", "settings"];
+const PAGES = ["ar", "chat", "browser", "logs", "vision", "settings"];
 const LAYOUTS = ["free", "arc", "ring"];
 
 const HUD_KEYS = [

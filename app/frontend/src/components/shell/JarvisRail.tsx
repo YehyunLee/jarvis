@@ -1,6 +1,7 @@
 import {
   FiCpu,
   FiEye,
+  FiGlobe,
   FiMessageSquare,
   FiSettings,
   FiTerminal,
@@ -14,6 +15,7 @@ import {
 const ICONS: Record<ShellSectionId, IconType> = {
   ar: FiCpu,
   chat: FiMessageSquare,
+  browser: FiGlobe,
   logs: FiTerminal,
   vision: FiEye,
   settings: FiSettings,
@@ -30,7 +32,7 @@ export function JarvisRail({ active, onSelect }: JarvisRailProps) {
       <div className="jarvis-rail-brand" aria-hidden>
         J
       </div>
-      {SHELL_SECTIONS.map((section) => {
+      {SHELL_SECTIONS.filter((s) => !s.available || s.available()).map((section) => {
         const Icon = ICONS[section.id];
         const isActive = section.id === active;
         return (

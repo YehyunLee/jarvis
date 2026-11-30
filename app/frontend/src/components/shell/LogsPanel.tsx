@@ -3,6 +3,7 @@ import { FiHome } from "react-icons/fi";
 import { useHudChannelLog } from "../../hooks/use-hud-panels";
 import type { HudLogChannel, HudLogEntry } from "../../lib/hud-bus";
 import "./logs-panel.scss";
+import { agentCaptionTag } from "../../lib/agent-soul";
 
 export type LogsPanelProps = {
   onClose?: () => void;
@@ -93,7 +94,7 @@ export function LogsPanel({ onClose }: LogsPanelProps) {
     >
       <header className="jarvis-logs-bar">
         <div className="jarvis-logs-titles">
-          <span className="jarvis-chat-kicker">JARVIS</span>
+          <span className="jarvis-chat-kicker">{agentCaptionTag()}</span>
           <h1>Logs</h1>
         </div>
         <nav className="jarvis-logs-tabs" aria-label="Log channels">

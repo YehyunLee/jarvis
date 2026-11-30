@@ -37,21 +37,21 @@ const FOLLOW_UP_MS = 10000;
 // whisper fills silence/noise with these — not speech
 const JUNK = /^(you|thank you\.?|thanks\.?|thanks for watching!?|bye\.?|uh+|um+|hmm+|mm+|ah+|oh\.?|\.+|okay\.?)$/i;
 
-const SOUL_PATH = path.join(__dirname, "..", "agents", "jarvis.soul.json");
+const { soulPath } = require("./agent"); // the active agent's file (agents/index.json)
 
 /** Her names (+ ASR spellings) from the soul, re-read when the file changes */
 let namesCache = { mtime: 0, names: [] };
 function herNames() {
   let mtime = 0;
   try {
-    mtime = fs.statSync(SOUL_PATH).mtimeMs;
+    mtime = fs.statSync(soulPath()).mtimeMs;
   } catch {
     /* ignore */
   }
   if (mtime !== namesCache.mtime) {
     let w = {};
     try {
-      w = JSON.parse(fs.readFileSync(SOUL_PATH, "utf8")).wake || {};
+      w = JSON.parse(fs.readFileSync(soulPath(), "utf8")).wake || {};
     } catch {
       /* ignore */
     }
@@ -104,7 +104,7 @@ class TurnRouter {
     this.pendingFirst = null;
     if (!p || Date.now() - p.at > 20000) return;
     this.stats.reply++;
-    this.log?.(`[Turn] → Mekkana (woke her) ${p.speaker ? p.speaker + ": " : ""}"${p.text.slice(0, 80)}"`);
+    this.log?.(`[Turn] → ${require("./agent").agentName()} (woke) ${p.speaker ? p.speaker + ": " : ""}"${p.text.slice(0, 80)}"`);
     this.sendTurn({ text: p.text, speaker: p.speaker, why: "woke her" });
   }
 
@@ -195,7 +195,7 @@ class TurnRouter {
     if (d.route === "reply") {
       this.stats.reply++;
       if (speaker?.uid) this.partner = speaker.uid;
-      this.log?.(`[Turn] → Mekkana (${d.why}) ${who ? who + ": " : ""}"${text.slice(0, 80)}"`);
+      this.log?.(`[Turn] → ${require("./agent").agentName()} (${d.why}) ${who ? who + ": " : ""}"${text.slice(0, 80)}"`);
       this.sendTurn({ text, speaker: who, why: d.why });
     } else {
       await this.remember(text, clip, d.why, speaker);
