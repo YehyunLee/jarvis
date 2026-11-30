@@ -1,0 +1,15 @@
+{
+  "name": "clear_windows",
+  "description": "Clear all spatial AR panels from the scene.",
+  "type": "client",
+  "expects_response": true,
+  "response_timeout_secs": 10,
+  "parameters": {
+    "type": "object",
+    "description": "No parameters",
+    "properties": {}
+  },
+  "dynamic_variables": {
+    "dynamic_variable_placeholders": {}
+  }
+}

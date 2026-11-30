@@ -1,0 +1,23 @@
+---
+description: Chat navigates the whole app; AI browser control is real, not thin
+alwaysApply: true
+---
+
+# Chat as control plane + real AI browser control
+
+## Chat navigates the product
+
+- Talking to Jarvis is not only voice transcript — chat/voice tools must be able to **navigate into other settings and shell sections** (AR HUD, chat, vision debug, settings/providers, etc.).
+- Prefer agent-driven navigation (`open settings`, `show vision`, HUD chrome tools) over forcing the user to click the rail for everything.
+- Esc → chat is an entry point; from chat, the AI can take the user elsewhere in the app.
+
+## AI controlling the browser — not thin frontend control
+
+- **Target**: real AI browser control (agent driving a real browser session — navigate, click, type, extract — e.g. `browser_use` / CDP / Playwright-class automation).
+- **Not enough**: thin frontend-only “browser mode” (iframe cards, `set_view_mode: browser`, spatial HTML panels pretending to be a browser). Those can display results but are not the control plane.
+- When building or restoring browser tools (`execute_task` / automation), wire them through the agent backend to a real browser session; surface outcomes into the HUD/spatial UI as needed.
+- Legacy reference: `legacy/backend-fastapi` had `browser_use` + `execute_task` — prefer that depth over a UI shim.
+
+## Relationship to HUD main screen
+
+- HUD remains the home stage. Chat + browser automation are capabilities that operate *with* the HUD (and can open settings/vision overlays), not a replacement for the immersive main screen.

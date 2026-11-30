@@ -1,0 +1,8 @@
+{
+  "name": "jarvis-vision-yolo",
+  "private": true,
+  "scripts": {
+    "dev": "sh -c 'if [ -x .venv/bin/uvicorn ]; then .venv/bin/uvicorn main:app --reload --host 127.0.0.1 --port 8010; else uvicorn main:app --reload --host 127.0.0.1 --port 8010; fi'",
+    "setup": "python3 -m venv .venv && .venv/bin/pip install -r requirements.txt"
+  }
+}
