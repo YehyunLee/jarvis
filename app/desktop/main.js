@@ -58,7 +58,7 @@ const SEARCH = {
   bing: "https://www.bing.com/search?q=",
   duckduckgo: "https://duckduckgo.com/?q=",
 };
-let browserSettings = { home: "https://www.google.com/", search: "google", bookmarksBar: true };
+let browserSettings = { home: "", search: "google", bookmarksBar: true }; // home "" = the New Tab page
 try {
   browserSettings = { ...browserSettings, ...JSON.parse(require("fs").readFileSync(SETTINGS_FILE, "utf8")) };
 } catch {}
@@ -66,6 +66,15 @@ const saveBrowserSettings = () => {
   require("fs").mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true });
   require("fs").writeFileSync(SETTINGS_FILE, JSON.stringify(browserSettings, null, 2));
 };
+const NEWTAB = path.join(__dirname, "newtab.html");
+const isNewTab = (u) => /^file:/.test(u || "") && /\/newtab\.html$/.test(u);
+/** What you typed (address bar / New Tab search): a URL, a bare domain, or a search */
+function resolveTyped(raw) {
+  let v = String(raw || "").trim();
+  if (!v) return null;
+  if (!/^[a-z]+:\/\//i.test(v)) v = /^[^\s]+\.[a-z]{2,}(\/.*)?$/i.test(v) ? `https://${v}` : `${SEARCH[browserSettings.search] || SEARCH.google}${encodeURIComponent(v)}`;
+  return /^https?:\/\//i.test(v) ? v : null; // web pages only
+}
 const stripHeight = () => (browserSettings.bookmarksBar ? STRIP_H : STRIP_H - 30);
 let accounts = { default: "default", list: [{ id: "default", label: "Default", partition: TASK_PARTITION }] };
 try {
@@ -148,10 +157,10 @@ function pushState() {
   const nav = t?.view.webContents.navigationHistory;
   strip.webContents.send("tabs", {
     active,
-    url: t ? t.url : "",
+    url: t && !isNewTab(t.url) ? t.url : "",
     canBack: !!nav?.canGoBack(),
     canForward: !!nav?.canGoForward(),
-    tabs: [...tabs].map(([id, x]) => ({ id, title: x.title || "New tab", url: x.url || "", by: x.by || null, account: x.account })),
+    tabs: [...tabs].map(([id, x]) => ({ id, title: isNewTab(x.url) ? "New Tab" : x.title || "New tab", url: isNewTab(x.url) ? "" : x.url || "", by: x.by || null, account: x.account })),
     accounts: accounts.list.map((a) => ({ id: a.id, label: a.label, google: googleWho.get(a.id) || null })),
     menuOpen,
     defaultAccount: accounts.default,
@@ -171,18 +180,19 @@ ipcMain.on("browser:bounds", (e, rect) => {
   if (e.sender !== hud?.webContents) return;
   browserRect = rect && rect.width > 0 && rect.height > 0 ? rect : null;
   paneOpen = !!browserRect;
+  if (paneOpen && !tabs.size) openTab({ newTab: true });
   layout();
   pushState();
 });
 
 /* ── task tabs ───────────────────────────────────────────────────────────── */
 
-function openTab({ url, by, account } = {}) {
+function openTab({ url, by, account, newTab } = {}) {
   const id = String(nextId++);
   const acct = accountFor(account);
   guardPartition(acct.partition);
   const view = new WebContentsView({
-    webPreferences: { partition: acct.partition, sandbox: true, contextIsolation: true },
+    webPreferences: { partition: acct.partition, sandbox: true, contextIsolation: true, preload: path.join(__dirname, "newtab-preload.js") },
   });
   const t = { view, title: by ? `Task ${by}` : "New tab", url: "", by: by || null, account: acct.id };
   tabs.set(id, t);
@@ -198,7 +208,8 @@ function openTab({ url, by, account } = {}) {
     // after signing in / out on a Google page, re-read who this profile is
     if (/(^|\.)google\.[a-z.]+$/.test((() => { try { return new URL(wc.getURL()).hostname; } catch { return ""; } })())) refreshGoogleAccount(acct);
   });
-  wc.loadURL(url || `data:text/html,<title>starting…</title><body style="background:%2302080c"></body>`);
+  if (newTab) wc.loadFile(NEWTAB);
+  else wc.loadURL(url || `data:text/html,<title>starting…</title><body style="background:%2302080c"></body>`);
   active = id;
   setPane(true);
   return { id };
@@ -256,6 +267,7 @@ function closeTab(id) {
   t.view.webContents.close();
   tabs.delete(id);
   if (active === id) active = [...tabs.keys()].pop() || null;
+  if (!tabs.size && paneOpen) return openTab({ newTab: true, account: t.account }), true;
   layout();
   pushState();
   return true;
@@ -410,14 +422,11 @@ ipcMain.on("strip", (e, msg) => {
   const t = active ? tabs.get(active) : null;
   if (msg?.type === "select") focusTab(String(msg.id));
   else if (msg?.type === "close") closeTab(String(msg.id));
-  else if (msg?.type === "new") openTab({ url: browserSettings.home || "https://www.google.com/", account: t?.account });
+  else if (msg?.type === "new") openTab(browserSettings.home ? { url: browserSettings.home, account: t?.account } : { newTab: true, account: t?.account });
   else if (msg?.type === "hide") setPane(false);
   else if (msg?.type === "navigate") {
-    // what you type in the address bar: a URL, a bare domain, or a search
-    let v = String(msg.url || "").trim();
+    const v = resolveTyped(msg.url);
     if (!v) return;
-    if (!/^[a-z]+:\/\//i.test(v)) v = /^[^\s]+\.[a-z]{2,}(\/.*)?$/i.test(v) ? `https://${v}` : `${SEARCH[browserSettings.search] || SEARCH.google}${encodeURIComponent(v)}`;
-    if (!/^https?:\/\//i.test(v)) return; // web pages only
     if (t) t.view.webContents.loadURL(v).catch(() => {});
     else openTab({ url: v });
   } else if (msg?.type === "back") t?.view.webContents.navigationHistory.goBack();
@@ -439,8 +448,9 @@ ipcMain.on("strip", (e, msg) => {
   } else if (msg?.type === "tabAccount" && t && accounts.list.some((a) => a.id === msg.id) && msg.id !== t.account) {
     // reopen this page in another account's profile
     const url = t.url;
-    closeTab(active);
-    openTab({ url, account: msg.id });
+    const old = active;
+    openTab(isNewTab(url) ? { newTab: true, account: msg.id } : { url, account: msg.id });
+    closeTab(old);
   }
 });
 
@@ -481,6 +491,27 @@ function pairPhone() {
     .then(({ response }) => response === 0 && clipboard.writeText(cfg.code));
 }
 
+/* ── the New Tab page (its own bridge; answers only newtab.html) ─────────── */
+
+const tabOf = (wc) => [...tabs.values()].find((x) => x.view.webContents === wc);
+ipcMain.handle("newtab:state", (e) => {
+  const t = tabOf(e.sender);
+  if (!t || !isNewTab(e.sender.getURL())) throw new Error("not allowed");
+  const acct = accountFor(t.account);
+  return {
+    agentName: agent.agentName(),
+    engine: { google: "Google", bing: "Bing", duckduckgo: "DuckDuckGo" }[browserSettings.search] || "Google",
+    bookmarks: agentBookmarks.slice(0, 8).map((b) => ({ url: b.url, title: b.title, host: b.host, uses: b.uses })),
+    profile: { label: acct.label, google: googleWho.get(acct.id) || null },
+  };
+});
+ipcMain.on("newtab:go", (e, text) => {
+  const t = tabOf(e.sender);
+  if (!t || !isNewTab(e.sender.getURL())) return;
+  const v = resolveTyped(text);
+  if (v) e.sender.loadURL(v).catch(() => {});
+});
+
 /* ── Settings → Browser (asked by the HUD's Settings panel) ───────────────── */
 
 const settingsView = () => ({
@@ -491,7 +522,7 @@ const settingsView = () => ({
 ipcMain.handle("browser:settings", async (e, patch) => {
   if (e.sender !== hud?.webContents) throw new Error("not allowed");
   if (patch && typeof patch === "object") {
-    if (typeof patch.home === "string" && /^https?:\/\//i.test(patch.home.trim())) browserSettings.home = patch.home.trim();
+    if (typeof patch.home === "string" && (patch.home.trim() === "" || /^https?:\/\//i.test(patch.home.trim()))) browserSettings.home = patch.home.trim();
     if (typeof patch.search === "string" && SEARCH[patch.search]) browserSettings.search = patch.search;
     if (typeof patch.bookmarksBar === "boolean") browserSettings.bookmarksBar = patch.bookmarksBar;
     saveBrowserSettings();

@@ -51,13 +51,13 @@ export function BrowserSettings() {
 
   const set = (patch: Partial<View["settings"]>) => bridge()!.setSettings(patch).then(setView);
   const profile = (op: string, args?: Record<string, string>) => bridge()!.profile(op, args).then(setView);
-  const homeOk = /^https?:\/\/\S+\.\S+/i.test(home.trim());
+  const homeOk = home.trim() === "" || /^https?:\/\/\S+\.\S+/i.test(home.trim());
 
   return (
     <>
       <div className="settings-field">
-        <label htmlFor="browser-home">Home page (new tabs)</label>
-        <input id="browser-home" value={home} onChange={(e) => (setHome(e.target.value), setSaved(false))} placeholder="https://www.google.com/" spellCheck={false} />
+        <label htmlFor="browser-home">Home page for new tabs — leave empty for the New Tab page</label>
+        <input id="browser-home" value={home} onChange={(e) => (setHome(e.target.value), setSaved(false))} placeholder="New Tab page" spellCheck={false} />
       </div>
       <button
         type="button"

@@ -1,0 +1,185 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src https: data:" />
+<title>New Tab</title>
+<style>
+  :root {
+    --bg: #05090f;
+    --card: rgba(13, 20, 29, 0.9);
+    --line: rgba(0, 255, 247, 0.14);
+    --text: #e8fff9;
+    --dim: rgba(232, 255, 249, 0.55);
+    --accent: #00fff7;
+    --pink: #ff00ea;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background:
+      radial-gradient(1200px 600px at 50% -10%, rgba(0, 255, 247, 0.08), transparent 60%),
+      radial-gradient(800px 500px at 85% 110%, rgba(255, 0, 234, 0.06), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow-y: auto;
+  }
+  main { width: min(720px, 92vw); padding-top: min(16vh, 140px); display: flex; flex-direction: column; align-items: center; }
+
+  .sigil {
+    width: 64px; height: 64px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font: 600 26px "Space Mono", ui-monospace, monospace; color: var(--accent);
+    border: 1px solid rgba(0, 255, 247, 0.5);
+    box-shadow: 0 0 24px rgba(0, 255, 247, 0.25), inset 0 0 18px rgba(0, 255, 247, 0.12);
+    margin-bottom: 18px;
+  }
+  h1 { font-weight: 400; font-size: 30px; letter-spacing: 0.01em; text-align: center; }
+  .sub { margin-top: 6px; color: var(--dim); font-size: 14px; text-align: center; }
+
+  form { width: 100%; margin-top: 28px; }
+  .search {
+    display: flex; align-items: center; gap: 12px;
+    height: 52px; padding: 0 20px; border-radius: 26px;
+    background: var(--card); border: 1px solid var(--line);
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .search:focus-within { border-color: rgba(0, 255, 247, 0.6); box-shadow: 0 0 0 4px rgba(0, 255, 247, 0.08); }
+  .search svg { flex: none; opacity: 0.6; }
+  .search input { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: var(--text); font: inherit; font-size: 16px; }
+  .search input::placeholder { color: var(--dim); }
+  .engine { font-size: 12px; color: var(--dim); white-space: nowrap; }
+
+  .tiles { margin-top: 36px; display: grid; grid-template-columns: repeat(4, 112px); gap: 14px 18px; justify-content: center; }
+  .tile { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 6px 10px; border-radius: 12px; cursor: pointer; text-decoration: none; color: var(--text); }
+  .tile:hover { background: rgba(0, 255, 247, 0.06); }
+  .ico { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(0, 255, 247, 0.08); border: 1px solid var(--line); font-size: 18px; color: var(--accent); overflow: hidden; }
+  .ico img { width: 24px; height: 24px; }
+  .tile span { max-width: 100px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tile small { font-size: 10px; color: var(--dim); }
+  .empty-tiles { margin-top: 36px; color: var(--dim); font-size: 13px; text-align: center; max-width: 440px; line-height: 1.5; }
+
+  .ask { margin-top: 40px; text-align: center; }
+  .ask p { color: var(--dim); font-size: 13px; margin-bottom: 10px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .chip { padding: 7px 14px; border-radius: 16px; border: 1px solid var(--line); font-size: 13px; color: var(--text); background: rgba(13, 20, 29, 0.6); }
+
+  footer { margin: auto 0 22px; padding-top: 40px; font-size: 12px; color: var(--dim); display: flex; align-items: center; gap: 8px; }
+  footer .av { width: 20px; height: 20px; border-radius: 50%; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; background: rgba(0, 255, 247, 0.1); color: var(--accent); font-size: 10px; }
+  footer .av img { width: 100%; height: 100%; object-fit: cover; }
+</style>
+</head>
+<body>
+  <main>
+    <div class="sigil" id="sigil">·</div>
+    <h1 id="greet">Hello</h1>
+    <p class="sub" id="sub"></p>
+    <form id="form" autocomplete="off">
+      <label class="search">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7dfff8" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="q" placeholder="Search or type an address" spellcheck="false" autofocus />
+        <span class="engine" id="engine"></span>
+      </label>
+    </form>
+    <div id="tiles"></div>
+    <div class="ask">
+      <p id="askLine">Or just ask</p>
+      <div class="chips" id="chips"></div>
+    </div>
+  </main>
+  <footer id="who"></footer>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const api = window.newTab;
+  const hour = new Date().getHours();
+  const part = hour < 5 ? "evening" : hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
+
+  $("form").onsubmit = (e) => {
+    e.preventDefault();
+    const v = $("q").value.trim();
+    if (v && api) api.go(v);
+  };
+
+  function tile(b) {
+    const a = document.createElement("a");
+    a.className = "tile";
+    a.href = b.url;
+    a.title = b.url + (b.uses > 1 ? "  ·  helped " + b.uses + " times" : "");
+    const ico = document.createElement("div");
+    ico.className = "ico";
+    const letter = (b.title || b.host || "?").trim()[0].toUpperCase();
+    // the site's own icon (it's the site you'd be visiting anyway); a letter if it has none
+    const img = document.createElement("img");
+    img.alt = "";
+    img.referrerPolicy = "no-referrer";
+    img.src = "https://" + b.host + "/favicon.ico";
+    img.onerror = () => { ico.textContent = letter; };
+    ico.append(img);
+    const name = document.createElement("span");
+    // "Visit | Royal Ontario Museum" → the most descriptive part
+    const parts = (b.title || b.host).split(/\s[|–—-]\s/).map((x) => x.trim()).filter(Boolean);
+    name.textContent = parts.sort((x, y) => y.length - x.length)[0] || b.host;
+    const host = document.createElement("small");
+    host.textContent = b.host;
+    a.append(ico, name, host);
+    return a;
+  }
+
+  async function render() {
+    const s = api ? await api.state() : null;
+    const name = (s && s.agentName) || "your agent";
+    $("sigil").textContent = name[0].toUpperCase();
+    $("greet").textContent = "Good " + part;
+    $("sub").textContent = name + " is ready to browse with you.";
+    document.title = "New Tab";
+    $("engine").textContent = s && s.engine ? s.engine : "";
+    $("askLine").textContent = "Or just ask " + name + " — say it or type it in the chat:";
+    const chips = $("chips");
+    chips.textContent = "";
+    for (const t of ["Open my Gmail", "What's on the news?", "Find opening hours for the ROM", "Look up a recipe for dinner"]) {
+      const c = document.createElement("span");
+      c.className = "chip";
+      c.textContent = "“" + t + "”";
+      chips.append(c);
+    }
+    const box = $("tiles");
+    box.textContent = "";
+    const marks = (s && s.bookmarks) || [];
+    if (marks.length) {
+      const grid = document.createElement("div");
+      grid.className = "tiles";
+      for (const b of marks.slice(0, 8)) grid.append(tile(b));
+      box.append(grid);
+    } else {
+      const e = document.createElement("p");
+      e.className = "empty-tiles";
+      e.textContent = "Shortcuts appear here as " + name + " finds sites that help with your tasks.";
+      box.append(e);
+    }
+    const who = $("who");
+    who.textContent = "";
+    if (s && s.profile) {
+      const av = document.createElement("span");
+      av.className = "av";
+      if (s.profile.google && s.profile.google.photo) {
+        const im = document.createElement("img"); im.src = s.profile.google.photo; im.referrerPolicy = "no-referrer"; im.alt = "";
+        im.onerror = () => { av.textContent = (s.profile.google.name || s.profile.google.email)[0].toUpperCase(); };
+        av.append(im);
+      } else av.textContent = s.profile.label[0].toUpperCase();
+      const t = document.createElement("span");
+      t.textContent = s.profile.google
+        ? "Browsing as " + (s.profile.google.name || s.profile.google.email) + " · " + s.profile.label + " profile"
+        : s.profile.label + " profile · not signed in to Google — use the profile button to sign in";
+      who.append(av, t);
+    }
+  }
+  render();
+  // fresh shortcuts when the page comes back into view
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && render());
+</script>
+</body>
+</html>
