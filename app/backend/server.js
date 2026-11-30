@@ -430,6 +430,24 @@ const VISION_ACTIONS = {
       };
     }
     if (!name) return { ok: false, status: 400, detail: "What name should I save?" };
+    // Face and voice are one person: if someone already goes by this name and the two
+    // records are the two senses (one has a face, the other only a voice), link them
+    const same = faces.find(name);
+    if (same && same.uid !== person.uid && !(person.samples?.length && same.samples?.length)) {
+      const into = same.samples?.length ? same : person;
+      const from = into === same ? person : same;
+      const merged = voices.merge(from.uid, into.uid);
+      if (merged) {
+        if (merged.name !== name) faces.rename(merged.uid, name);
+        cortex.personUpdated(merged.uid, "name");
+        return {
+          ok: true,
+          uid: merged.uid,
+          name,
+          detail: `Linked — that voice is ${name}, the same person as the face I know. I'll recognise ${name} by face and voice now.`,
+        };
+      }
+    }
     const before = person.name;
     faces.rename(person.uid, name);
     cortex.personUpdated(person.uid, "name");

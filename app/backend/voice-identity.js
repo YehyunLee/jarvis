@@ -10,7 +10,8 @@
  *   1. Clip matches a known voice clearly (score + margin) → that's the speaker.
  *      Add an extra voiceprint now and then (new tone / mic), up to MAX_VOICE.
  *   2. Unknown voice: collect clips; after ENROLL_CLIPS consistent ones →
- *        • exactly one recognised face in view with no voice on file → it's their voice
+ *        • exactly one recognised face in view with no voice on file (and, when lip
+ *          telemetry is available, visibly talking) → it's their voice
  *        • otherwise → new person known by voice only (named later: "I'm Darcy")
  *   3. A voice-only person heard while exactly one voiceless face is in view → merge.
  *   4. Wake ("Hi Jarvis", ~1 s): stricter, relative decision; the face in view
@@ -100,6 +101,18 @@ class VoiceIdentity {
     return Math.max(...j) - Math.min(...j) >= LIPS_RANGE;
   }
 
+  /**
+   * Could the one face in view be the voice we're hearing? With lip telemetry: only
+   * if that face is visibly talking. Without it (the display isn't sending jaw
+   * movement) the sole recognised face is the best evidence we have — waiting for a
+   * signal that never comes would file a known person's voice as a stranger's.
+   */
+  faceMaySpeak() {
+    const now = Date.now();
+    const fresh = this.lips.length && now - this.lips[this.lips.length - 1].t < LIPS_WINDOW_MS;
+    return fresh ? this.faceTalking() : true;
+  }
+
   /** The one recognised face in view, if there is exactly one */
   soleFace() {
     const live = this.faces.inView().filter((f) => f.face_uid);
@@ -144,7 +157,7 @@ class VoiceIdentity {
       let person = best.person;
       // Voice-only person heard (more than once) while the only face in view — with no
       // voice on file — is visibly talking → same human, merge the records
-      if (!person.samples.length && face && face.uid !== person.uid && !face.voice?.length && this.faceTalking()) {
+      if (!person.samples.length && face && face.uid !== person.uid && !face.voice?.length && this.faceMaySpeak()) {
         const key = `${person.uid}:${face.uid}`;
         const n = (this.coSeen.get(key) || 0) + 1;
         this.coSeen.set(key, n);
@@ -172,7 +185,7 @@ class VoiceIdentity {
     }
     const avg = mean(this.pending);
     this.pending = [];
-    if (face && !face.voice?.length && this.faceTalking()) {
+    if (face && !face.voice?.length && this.faceMaySpeak()) {
       this.faces.db.addVoiceSample(face.uid, avg);
       face.voice = [...(face.voice || []), avg];
       console.log(`[Voices] learned ${face.name || face.uid}'s voice (linked to their face)`);
