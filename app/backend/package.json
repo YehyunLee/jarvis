@@ -16,6 +16,7 @@
   "author": "DKK",
   "license": "MIT",
   "dependencies": {
+    "hnswlib-node": "^3.0.0",
     "ws": "^8.14.2"
   }
 }

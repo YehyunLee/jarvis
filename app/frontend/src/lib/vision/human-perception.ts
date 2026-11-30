@@ -50,6 +50,32 @@ type Running = {
 let running: Running | null = null;
 let boot: Promise<void> | null = null;
 
+/** Blendshapes the backend mood engine reads (sensing only — no interpretation here) */
+const MOOD_BLENDSHAPES = [
+  "mouthSmileLeft", "mouthSmileRight", "mouthFrownLeft", "mouthFrownRight",
+  "browDownLeft", "browDownRight", "browInnerUp", "eyeSquintLeft", "eyeSquintRight",
+  "eyeBlinkLeft", "eyeBlinkRight", "eyeWideLeft", "eyeWideRight", "mouthPressLeft",
+  "mouthPressRight", "noseSneerLeft", "noseSneerRight", "jawOpen",
+];
+
+function rawBlendshapes(result: FaceLandmarkerResult | null): Record<string, number> | undefined {
+  const cats = result?.faceBlendshapes?.[0]?.categories;
+  if (!cats?.length) return undefined;
+  const out: Record<string, number> = {};
+  for (const c of cats) {
+    if (MOOD_BLENDSHAPES.includes(c.categoryName)) out[c.categoryName] = Math.round(c.score * 100) / 100;
+  }
+  return out;
+}
+
+/** Nose tip + outer eye corners (MediaPipe face mesh 1, 33, 263) — sensing only */
+function headPoints(result: FaceLandmarkerResult | null) {
+  const lm = result?.faceLandmarks?.[0];
+  if (!lm?.[1] || !lm[33] || !lm[263]) return undefined;
+  const p = (i: number) => ({ x: Math.round(lm[i].x * 1000) / 1000, y: Math.round(lm[i].y * 1000) / 1000 });
+  return { nose: p(1), eyeL: p(33), eyeR: p(263) };
+}
+
 function topExpression(result: FaceLandmarkerResult): string {
   const cats = result.faceBlendshapes?.[0]?.categories;
   if (!cats?.length) return "NEUTRAL";
@@ -296,6 +322,8 @@ function tick() {
       faces,
       faceId,
       expression,
+      blendshapes: faces ? rawBlendshapes(faceResult) : undefined,
+      head: faces ? headPoints(faceResult) : undefined,
       pose: poseInfo.label,
       confidence: poseInfo.conf || (faces ? 0.7 : null),
     },

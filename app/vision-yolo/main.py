@@ -27,11 +27,17 @@ from typing import Any
 
 import cv2
 import numpy as np
-from fastapi import FastAPI, File, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image
 
-from face_id import get_tracker
+import face_embed
+import voice_emotion
+import speaker_embed
+import wake_word
+import transcribe
+import text_embed
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("jarvis-edge")
@@ -115,7 +121,7 @@ def _focus_from_face_box(
     x1: float, y1: float, x2: float, y2: float, w: int, h: int, score: float
 ) -> dict[str, Any]:
     """Aim between the eyes — horizontal center, eye-line vertical.
-    Identity is assigned later by the multi-face tracker / gallery.
+    Identity is assigned by the Node backend from the embedding (face-identity.js).
     """
     bw = max(1.0, x2 - x1)
     bh = max(1.0, y2 - y1)
@@ -148,20 +154,26 @@ def detect_faces(arr: np.ndarray, w: int, h: int) -> list[dict[str, Any]]:
             for row in results:
                 x, y, bw, bh = [float(v) for v in row[:4]]
                 score = float(row[-1])
-                faces.append(
-                    _focus_from_face_box(x, y, x + bw, y + bh, w, h, score)
+                face = _focus_from_face_box(x, y, x + bw, y + bh, w, h, score)
+                # Model output only: SFace embedding aligned on YuNet landmarks.
+                # Identity / matching / storage happen in the Node backend.
+                face["embedding"] = face_embed.embed(
+                    bgr, (x, y, x + bw, y + bh), [float(v) for v in row[:15]]
                 )
+                face["size_px"] = float(min(bw, bh))
+                faces.append(face)
     else:
         gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
         boxes = det.detectMultiScale(
             gray, scaleFactor=1.1, minNeighbors=5, minSize=(48, 48)
         )
         for x, y, bw, bh in boxes:
-            faces.append(
-                _focus_from_face_box(
-                    float(x), float(y), float(x + bw), float(y + bh), w, h, 0.7
-                )
+            face = _focus_from_face_box(
+                float(x), float(y), float(x + bw), float(y + bh), w, h, 0.7
             )
+            face["embedding"] = face_embed.embed(bgr, (x, y, x + bw, y + bh))
+            face["size_px"] = float(min(bw, bh))
+            faces.append(face)
 
     faces.sort(key=lambda d: d["score"] * (d["x2"] - d["x1"]) * (d["y2"] - d["y1"]), reverse=True)
     return faces
@@ -209,8 +221,6 @@ def detect_persons_yolo(arr: np.ndarray, w: int, h: int, conf: float) -> list[di
 def run_detect(arr: np.ndarray, w: int, h: int, conf: float = 0.35) -> dict[str, Any]:
     faces = detect_faces(arr, w, h)
     if faces:
-        bgr = cv2.cvtColor(arr, cv2.COLOR_RGB2BGR)
-        faces = get_tracker().update(bgr, faces, w, h)
         # Prefer largest / strongest labeled face for the crosshair
         faces.sort(
             key=lambda d: d["score"] * (d["x2"] - d["x1"]) * (d["y2"] - d["y1"]),
@@ -241,31 +251,133 @@ def warmup() -> None:
     except Exception as e:
         log.exception("Face warmup failed: %s", e)
     try:
-        get_tracker()
+        face_embed._get()
     except Exception as e:
-        log.exception("Face ID tracker failed: %s", e)
+        log.exception("SFace embedder failed: %s", e)
     try:
         get_yolo()
     except Exception as e:
         log.exception("YOLO warmup failed: %s", e)
+    try:
+        voice_emotion._load()
+    except Exception as e:
+        log.exception("Voice emotion model failed: %s", e)
+    try:
+        speaker_embed._load()
+    except Exception as e:
+        log.exception("Speaker embedding model failed: %s", e)
+    try:
+        wake_word.warmup()
+    except Exception as e:
+        log.exception("Wake word model failed: %s", e)
+    try:
+        transcribe._load()
+    except Exception as e:
+        log.exception("Transcription model failed: %s", e)
+    try:
+        text_embed._load()
+    except Exception as e:
+        log.exception("Text embedding model failed: %s", e)
 
 
 @app.get("/health")
 def health() -> dict[str, Any]:
     face_name = "yunet" if _face is not None else ("haar" if _haar is not None else "pending")
-    tracker = get_tracker()
-    gallery = list(tracker._gallery.keys())
     return {
         "ok": True,
         "service": "jarvis-edge-vision",
         "platform": EDGE_PLATFORM,
         "model": MODEL_NAME,
         "face": face_name,
-        "gallery": gallery,
-        "registered_faces": len(tracker._registry),
+        "embedder": "sface",
+        "voice_emotion": "wav2vec2-er" if voice_emotion.ready() else "pending",
+        "speaker": "wavlm-xvector" if speaker_embed.ready() else "pending",
+        "wake_word": "openwakeword:hey_jarvis" if wake_word.ready() else "pending",
+        "transcribe": f"faster-whisper:{transcribe.MODEL_SIZE}" if transcribe.ready() else "pending",
+        "text_embed": ",".join(text_embed._models) if text_embed.ready() else "pending",
         "ready": _yolo is not None or _face is not None or _haar is not None,
         "protocol": {"ws": "/ws", "http_detect": "/detect"},
     }
+
+
+def _decode_bgr(raw: bytes) -> tuple[np.ndarray, int, int]:
+    decoded = decode_image(raw)
+    if not decoded:
+        raise HTTPException(status_code=400, detail="not an image")
+    arr, w, h = decoded
+    return cv2.cvtColor(arr, cv2.COLOR_RGB2BGR), w, h
+
+
+@app.post("/embed")
+async def embed_image(file: UploadFile = File(...)) -> dict[str, Any]:
+    """Faces + SFace embeddings for one still image (used for gallery photos)."""
+    raw = await file.read()
+    decoded = decode_image(raw)
+    if not decoded:
+        raise HTTPException(status_code=400, detail="not an image")
+    arr, w, h = decoded
+    faces = await asyncio.to_thread(detect_faces, arr, w, h)
+    return {"faces": faces, "width": w, "height": h}
+
+
+@app.post("/voice/emotion")
+async def voice_emotion_clip(request: Request) -> dict[str, Any]:
+    """Raw speech-emotion scores for one clip (16 kHz mono PCM16 body). Model output only."""
+    raw = await request.body()
+    if len(raw) > 16000 * 2 * 16:
+        raise HTTPException(status_code=413, detail="clip too long (max 16 s)")
+    return await asyncio.to_thread(voice_emotion.classify_pcm16, raw)
+
+
+@app.post("/voice/analyze")
+async def voice_analyze(request: Request) -> dict[str, Any]:
+    """One clip → speech-emotion scores + speaker embedding (model output only)."""
+    raw = await request.body()
+    if len(raw) > 16000 * 2 * 8:
+        raise HTTPException(status_code=413, detail="clip too long (max 8 s)")
+
+    def run() -> dict[str, Any]:
+        out: dict[str, Any] = {"emotion": voice_emotion.classify_pcm16(raw)}
+        out["embedding"] = speaker_embed.embed(speaker_embed.pcm16_to_float(raw))
+        return out
+
+    return await asyncio.to_thread(run)
+
+
+@app.post("/transcribe")
+async def transcribe_clip(request: Request, hotwords: str = "") -> dict[str, Any]:
+    """Short clip (16 kHz mono PCM16 body) → text. Model output only."""
+    raw = await request.body()
+    if len(raw) > 16000 * 2 * 8:
+        raise HTTPException(status_code=413, detail="clip too long (max 8 s)")
+    text = await asyncio.to_thread(transcribe.transcribe_pcm16, raw, hotwords[:200])
+    return {"text": text}
+
+
+@app.post("/embed/text")
+async def embed_text(body: dict) -> dict[str, Any]:
+    """{texts: [...], query?: bool} → {vectors: [[...384]], dim}. Model output only."""
+    texts = [str(t)[:2000] for t in (body.get("texts") or [])][:64]
+    model_id = str(body.get("model") or text_embed.MODEL_ID)
+    vecs = await asyncio.to_thread(text_embed.embed, texts, bool(body.get("query")), model_id)
+    return {"vectors": vecs, "dim": len(vecs[0]) if vecs else 0, "model": model_id}
+
+
+@app.post("/crop")
+async def crop_image(
+    file: UploadFile = File(...),
+    x1: float = 0.0,
+    y1: float = 0.0,
+    x2: float = 1.0,
+    y2: float = 1.0,
+    pad: float = 0.35,
+) -> Response:
+    """Snapshot crop around a normalised box (0–1) → JPEG. Image processing only."""
+    bgr, w, h = _decode_bgr(await file.read())
+    jpg = face_embed.crop_jpeg(bgr, (x1 * w, y1 * h, x2 * w, y2 * h), pad=pad)
+    if jpg is None:
+        raise HTTPException(status_code=422, detail="box too small")
+    return Response(content=jpg, media_type="image/jpeg")
 
 
 @app.post("/detect")
@@ -279,6 +391,27 @@ async def detect_http(
         return {"detections": [], "focus": None}
     arr, w, h = decoded
     return run_detect(arr, w, h, conf=conf)
+
+
+@app.websocket("/wake")
+async def wake_stream(ws: WebSocket) -> None:
+    """PCM16 16 kHz frames in → {"score"} out (only when > 0.05). Model output only."""
+    await ws.accept()
+    stream = await asyncio.to_thread(wake_word.WakeStream)
+    try:
+        while True:
+            msg = await ws.receive()
+            if msg.get("type") == "websocket.disconnect":
+                break
+            raw = msg.get("bytes")
+            if raw:
+                score = await asyncio.to_thread(stream.feed, raw)
+                if score > 0.05:
+                    await ws.send_json({"score": score})
+            elif msg.get("text") == "reset":
+                stream.reset()
+    except WebSocketDisconnect:
+        pass
 
 
 @app.websocket("/ws")

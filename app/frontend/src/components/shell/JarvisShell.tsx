@@ -5,7 +5,7 @@ import type {
   VoiceCredentials,
   VoiceProviderId,
 } from "../../lib/voice-providers";
-import { clearSpeechCaption } from "../../lib/hud-bus";
+import { clearSpeechCaption, getUi, onUi, setUi } from "../../lib/hud-bus";
 import { JarvisRail } from "./JarvisRail";
 import { ChatPanel } from "./ChatPanel";
 import { LogsPanel } from "./LogsPanel";
@@ -42,18 +42,26 @@ export function JarvisShell({
   onSectionChange,
   openSettingsRequest = 0,
 }: JarvisShellProps) {
-  const [internal, setInternal] = useState<ShellSectionId>("ar");
-  /** Home-only: whether the ribbon is pulled in */
-  const [homeRailOpen, setHomeRailOpen] = useState(false);
+  // Page + ribbon are backend-owned (ui.page / ui.rail_open); we just render them
+  const [ui, setUiState] = useState(getUi);
+  useEffect(() => onUi(setUiState), []);
+  const internal = ui.page as ShellSectionId;
+  const homeRailOpen = ui.railOpen;
+  const setHomeRailOpen = useCallback(
+    (v: boolean | ((prev: boolean) => boolean)) => {
+      const next = typeof v === "function" ? v(getUi().railOpen) : v;
+      setUi({ railOpen: next });
+    },
+    []
+  );
   const active = controlled ?? internal;
   const isHome = active === "ar";
   const railVisible = !isHome || homeRailOpen;
 
   const setActive = useCallback(
     (id: ShellSectionId) => {
-      if (controlled === undefined) setInternal(id);
+      if (controlled === undefined) setUi({ page: id, ...(id === "ar" && { railOpen: false }) });
       onSectionChange?.(id);
-      if (id === "ar") setHomeRailOpen(false);
     },
     [controlled, onSectionChange]
   );

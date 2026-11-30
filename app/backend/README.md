@@ -234,3 +234,44 @@ Check server console:
 2. Replace `exampleAgentLoop()` with your agent logic
 3. Start the backend: `node server.js`
 4. Frontend will auto-connect and receive tool calls
+
+## Screen API — the backend owns the site
+
+The frontend is a thin display. Everything it shows (page, ribbon, HUD panels,
+panel and orb positions, caption, code-act widget, layout settings) lives in the
+backend (`world.hud` + `world.ui`, persisted in `data/world_state.json`) and is
+pushed to every display as `site_state`. User clicks / drags / keys are sent up
+as `ui_patch`; the backend decides and pushes the result back.
+
+| Call | What it does |
+|------|--------------|
+| `GET /site` | Full screen picture: `hud`, `ui`, `telemetry` (faces, detections, perception, logs, viewport), floating `windows` |
+| `PATCH /site` | Change the screen. Any subset of `page` (ar\|chat\|logs\|vision\|settings), `rail_open`, `hud` {flag: bool, clear}, `panels` {id: {x, y} in %}, `reset_panels`, `orb` {x, y}\|null, `caption`, `widget` {title, html, visible}, `settings` {layout_mode, text_scale} |
+| `POST /tool` `name: "set_site"` | Same as PATCH /site, as a tool call |
+
+```bash
+curl localhost:3001/site
+curl -X PATCH localhost:3001/site -H 'content-type: application/json' \
+  -d '{"page":"vision","caption":"Have a look at this","hud":{"boxes":true}}'
+```
+
+WebSocket messages (display ↔ backend): `site_state` (down), `ui_patch` and
+`telemetry` (up, telemetry is kept in memory only), `get_site` (request a push).
+
+## Faces — identity lives here
+
+The display's camera socket (`WS /vision/ws`) ends in this backend
+(`vision-gateway.js`). Frames are forwarded to the Python model service
+(`:8010/ws`, override with `JARVIS_VISION_WS` / `JARVIS_VISION_HTTP`), which
+returns detections + SFace embeddings only. `face-identity.js` tracks faces,
+matches them against the face DB, saves new people with a snapshot photo, and
+sends labelled boxes (no embeddings) back to the display.
+
+| Path | Content |
+|------|---------|
+| `data/faces.db` | SQLite (`faces`, `face_samples`) |
+| `data/faces/<uid>/*.jpg` | snapshot photos |
+| `data/gallery/<Name>.jpg` or `data/gallery/<Name>/*.jpg` | named reference photos (`POST /faces/reload-gallery`) |
+
+API: `GET /faces`, `GET /faces/:uid/photo`, `PUT /faces/:uid {"name"}`,
+`DELETE /faces/:uid`, tool `name_face {name, uid?}` (no uid = person in view).

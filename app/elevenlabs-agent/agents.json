@@ -3,13 +3,14 @@
         {
             "config": "agent_configs/JARVIS.json",
             "id": "agent_6601m8j99eezfes9qqc1qg1qygq6",
-            "version_id": "agtvrsn_7101m8jpjnb4eq8bvkx63ayfs6xg",
-            "branch_id": "agtbrch_2301m8j99f8kfafs2rvh3hq96twy"
+            "version_id": "agtvrsn_2701m8myj31ne858h1xzjdbxhera",
+            "branch_id": "agtbrch_2301m8j99f8kfafs2rvh3hq96twy",
+            "name": "Mekkana"
         },
         {
             "config": "agent_configs/Mekkana-Teknacryte.json",
             "id": "agent_1301m8jhyy4ff8793hc8zjca3651",
-            "version_id": "agtvrsn_6401m8jpjq1sfzdsq8922n66j5jw",
+            "version_id": "agtvrsn_0101m8myj4jtfm6aztk3t4yena8p",
             "branch_id": "agtbrch_8801m8jhyz7heast13asw2rfm6k6"
         }
     ]

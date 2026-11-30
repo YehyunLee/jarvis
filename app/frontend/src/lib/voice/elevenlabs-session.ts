@@ -71,18 +71,25 @@ export function createElevenLabsSession(opts: CreateSessionOpts): VoiceSession {
       hudAgentLog("ELEVENLABS · CONNECTING", "sys");
 
       const voiceId = getAgentVoiceId();
+      // How to sound this session — decided by the backend (time, who's here, mood)
+      const profile = await fetch("/voice/profile")
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+      const tts = profile?.tts as { speed?: number; stability?: number; similarity_boost?: number } | undefined;
+      if (profile?.why?.length) hudAgentLog(`VOICE · ${profile.why.join(" · ")}`, "sys");
       conversation = await Conversation.startSession({
         signedUrl,
         connectionType: "websocket",
         clientTools: buildElevenLabsClientTools(),
         overrides: {
-          ...(voiceId
-            ? {
-                tts: { voiceId },
-              }
-            : {}),
+          tts: {
+            ...(voiceId ? { voiceId } : {}),
+            ...(tts?.speed != null ? { speed: tts.speed } : {}),
+            ...(tts?.stability != null ? { stability: tts.stability } : {}),
+            ...(tts?.similarity_boost != null ? { similarityBoost: tts.similarity_boost } : {}),
+          },
           agent: {
-            prompt: { prompt: getAgentSystemPrompt() },
+            prompt: { prompt: getAgentSystemPrompt(undefined, "elevenlabs") },
             firstMessage: getWakeGreeting(),
           },
         },
@@ -100,6 +107,7 @@ export function createElevenLabsSession(opts: CreateSessionOpts): VoiceSession {
         },
         onModeChange: ({ mode }) => {
           lastMode = mode;
+          bus.emit("speaking", mode === "speaking");
           bus.emit("volume", mode === "speaking" ? 0.35 : 0.08);
           if (mode === "listening") {
             hudToneLog("MODE · LISTENING");
@@ -133,13 +141,18 @@ export function createElevenLabsSession(opts: CreateSessionOpts): VoiceSession {
             clearSpeechCaption();
             bus.emit("vad", 0.9); // count as user activity for silence sleep
             hudVoiceLog(`YOU · ${text.slice(0, 120)}`);
+            bus.emit("transcript", text);
           } else {
             hudVoiceLog(`${agentCaptionTag()} · ${text.slice(0, 160)}`, "sys");
-            // Caption only feeds Chat streaming — not a HUD overlay anymore
-            setSpeechCaption(text, { holdMs: 3200 });
+            // Shown while speaking — cleared when the agent goes back to listening
+            setSpeechCaption(text, { holdMs: 60000 });
           }
         },
       });
+      // ElevenLabs never hears the mic: the backend's turn router sends only
+      // the turns meant for Mekkana (sendText); everything else is archived
+      // locally and costs nothing.
+      conversation.setMicMuted(true);
       bus.emit("open");
     },
     async disconnect() {
@@ -156,6 +169,9 @@ export function createElevenLabsSession(opts: CreateSessionOpts): VoiceSession {
     },
     sendText(text: string) {
       conversation?.sendUserMessage(text);
+    },
+    sendContext(text: string) {
+      conversation?.sendContextualUpdate(text);
     },
     on(event, handler) {
       bus.on(event, handler as any);

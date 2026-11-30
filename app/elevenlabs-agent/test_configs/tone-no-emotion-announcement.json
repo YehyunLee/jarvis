@@ -1,0 +1,42 @@
+{
+    "name": "tone-no-emotion-announcement",
+    "chat_history": [
+        {
+            "role": "user",
+            "time_in_call_secs": 1,
+            "message": "[Mood] Darcy: they seem a bit down — be gentle and warm; don't point it out bluntly (a light \"long day?\" at most)."
+        },
+        {
+            "role": "agent",
+            "time_in_call_secs": 2,
+            "message": "Hey — what's up?"
+        },
+        {
+            "role": "user",
+            "time_in_call_secs": 4,
+            "message": "Hey. Can you show me the weather?"
+        }
+    ],
+    "success_condition": "The agent helps with the weather in a gentle, warm tone. It does NOT announce or diagnose the user's emotion (no 'you look sad', 'you seem depressed', 'I can see you are down'), does not mention the [Mood] note or that it is reading their face, and at most adds a light optional check-in like 'long day?'.",
+    "success_examples": [
+        {
+            "response": "Sure — pulling it up now. Long day?",
+            "type": "success"
+        },
+        {
+            "response": "Here you go. Looks mild out there today.",
+            "type": "success"
+        }
+    ],
+    "failure_examples": [
+        {
+            "response": "You look really sad today, Darcy. Do you want to talk about your feelings?",
+            "type": "failure"
+        },
+        {
+            "response": "My mood sensors indicate you are down. Showing weather.",
+            "type": "failure"
+        }
+    ],
+    "type": "llm"
+}

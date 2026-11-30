@@ -1,6 +1,7 @@
 /**
  * Clickable + draggable HUD chrome shell.
- * Position persisted as % of the HUD viewport.
+ * Position is backend-owned (ui.panels[id], % of the HUD viewport): we render
+ * it, move locally while dragging, and report the drop to the backend.
  */
 
 import {
@@ -11,6 +12,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { getUi, onUi, setUi } from "../../lib/hud-bus";
 import "./hud-draggable.scss";
 
 const DRAG_THRESHOLD_PX = 6;
@@ -24,23 +26,9 @@ function clampPos(x: number, y: number): Pos {
   };
 }
 
-function readPos(storageKey: string, fallback: Pos): Pos {
-  try {
-    const raw = localStorage.getItem(storageKey);
-    if (!raw) return { ...fallback };
-    const p = JSON.parse(raw) as Pos;
-    if (
-      typeof p.x === "number" &&
-      typeof p.y === "number" &&
-      Number.isFinite(p.x) &&
-      Number.isFinite(p.y)
-    ) {
-      return clampPos(p.x, p.y);
-    }
-  } catch {
-    /* ignore */
-  }
-  return { ...fallback };
+function backendPos(id: string, fallback: Pos): Pos {
+  const p = getUi().panels[id];
+  return p ? clampPos(p.x, p.y) : { ...fallback };
 }
 
 export type HudDraggableProps = {
@@ -64,12 +52,28 @@ export function HudDraggable({
   handle,
   disabled = false,
 }: HudDraggableProps) {
-  const storageKey = `jarvis_hud_pos_${id}`;
-  const [pos, setPos] = useState<Pos>(() => readPos(storageKey, defaultPos));
+  const [pos, setPos] = useState<Pos>(() => backendPos(id, defaultPos));
   const [dragging, setDragging] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const posRef = useRef(pos);
   posRef.current = pos;
+  const defaultRef = useRef(defaultPos);
+  defaultRef.current = defaultPos;
+
+  // Follow the backend (agents can move panels) — except mid-drag
+  useEffect(
+    () =>
+      onUi(() => {
+        if (dragRef.current?.moved) return;
+        const next = backendPos(id, defaultRef.current);
+        if (next.x !== posRef.current.x || next.y !== posRef.current.y) {
+          posRef.current = next;
+          setPos(next);
+        }
+      }),
+    [id]
+  );
+
   const dragRef = useRef<{
     startX: number;
     startY: number;
@@ -111,13 +115,7 @@ export function HudDraggable({
       setDragging(false);
       document.body.style.removeProperty("cursor");
       document.body.style.removeProperty("user-select");
-      if (d.moved) {
-        try {
-          localStorage.setItem(storageKey, JSON.stringify(posRef.current));
-        } catch {
-          /* ignore */
-        }
-      }
+      if (d.moved) setUi({ panels: { [id]: { ...posRef.current } } });
     };
 
     window.addEventListener("pointermove", onMove, { passive: false });
@@ -128,7 +126,7 @@ export function HudDraggable({
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
     };
-  }, [disabled, storageKey]);
+  }, [disabled, id]);
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent) => {

@@ -25,15 +25,20 @@ import {
   clearSpeechCaption,
   hudAgentLog,
   hudVoiceLog,
+  onStandbyRequest,
+  requestStandby,
   updateAcquisition,
   updatePerception,
   updateSensor,
 } from "../lib/hud-bus";
 import { abortHudBoot, pulseHudForTool, runJarvisBoot } from "../lib/hud-boot";
 import { createVoiceSession } from "../lib/voice/create-session";
+import { agentWSClient } from "../lib/agent-ws-client";
+import { buildWakeMatcher } from "../lib/voice/wake-word";
+import { startToneTap } from "../lib/voice/tone-tap";
 import type { VoiceSession } from "../lib/voice/types";
 import type { VoiceCredentials, VoiceProviderId } from "../lib/voice-providers";
-import { getWakeInstruction } from "../lib/voice/wake-greeting";
+import { getWakeInstruction, takeWakeAnswerMode } from "../lib/voice/wake-greeting";
 
 export type VoiceConnectOpts = {
   provider?: VoiceProviderId;
@@ -75,6 +80,8 @@ export const VoiceAgentProvider: FC<VoiceAgentProviderProps> = ({
   const [connecting, setConnecting] = useState(false);
   const [volume, setVolume] = useState(0);
   const [vadScore, setVadScore] = useState<number | null>(null);
+  /** Pending "agent stopped talking → hide caption" timer */
+  const captionClearRef = useRef<number | null>(null);
   const sessionRef = useRef<VoiceSession | null>(null);
   const streamerRef = useRef<AudioStreamer | null>(null);
   const greetedRef = useRef(false);
@@ -85,12 +92,11 @@ export const VoiceAgentProvider: FC<VoiceAgentProviderProps> = ({
   const silenceRetriesRef = useRef(0);
   const disconnectRef = useRef<() => Promise<void>>(async () => {});
 
-  /** Silence → sleep: 3 quiet windows while listening, then disconnect */
+  /** Silence → standby, quietly: no check-ins, no goodbye. ~12 s of nobody talking. */
   const SILENCE_WINDOW_MS = 8_000;
-  const SILENCE_MAX_RETRIES = 3;
-  const SILENCE_GRACE_MS = 12_000;
+  const SILENCE_MAX_RETRIES = 1;
+  const SILENCE_GRACE_MS = 4_000;
   const VAD_SPEECH = 0.14;
-  const AGENT_SPEAKING = 0.22;
 
   // Audio out
   useEffect(() => {
@@ -99,6 +105,14 @@ export const VoiceAgentProvider: FC<VoiceAgentProviderProps> = ({
       if (cancelled) return;
       const streamer = new AudioStreamer(ctx);
       streamerRef.current = streamer;
+      // Agent finished speaking (OpenAI / Gemini audio played here) → hide caption
+      streamer.onComplete = () => {
+        if (captionClearRef.current != null) window.clearTimeout(captionClearRef.current);
+        captionClearRef.current = window.setTimeout(() => {
+          captionClearRef.current = null;
+          clearSpeechCaption();
+        }, 900);
+      };
       streamer
         .addWorklet("vumeter-voice-out", VolMeterWorket, (ev: any) => {
           const v = Number(ev.data.volume) || 0;
@@ -148,7 +162,8 @@ export const VoiceAgentProvider: FC<VoiceAgentProviderProps> = ({
       }
 
       const userSpeaking = (vadRef.current ?? 0) >= VAD_SPEECH;
-      const agentSpeaking = volumeRef.current >= AGENT_SPEAKING;
+      const agentSpeaking =
+        agentSpeakingRef.current || now - lastAgentAudioRef.current < 700;
       if (userSpeaking || agentSpeaking) {
         silentAccum = 0;
         if (userSpeaking) silenceRetriesRef.current = 0;
@@ -167,15 +182,33 @@ export const VoiceAgentProvider: FC<VoiceAgentProviderProps> = ({
       );
 
       if (next >= SILENCE_MAX_RETRIES) {
-        hudAgentLog("SLEEP · NO RESPONSE", "sys");
-        void disconnectRef.current();
+        hudAgentLog("STANDBY · QUIET", "sys");
+        void disconnectRef.current(); // straight to wake-word standby, nothing said
       }
     }, tickMs);
 
     return () => window.clearInterval(id);
   }, [connected]);
 
+  /** Unsubscribe from backend vision context for the current session */
+  const visionUnsubRef = useRef<(() => void) | null>(null);
+  const turnUnsubRef = useRef<(() => void) | null>(null);
+  const taskUnsubRef = useRef<(() => void) | null>(null);
+  /** Stops the mic → backend speech-emotion stream */
+  const toneTapStopRef = useRef<(() => void) | null>(null);
+  /** Agent talking right now? (ElevenLabs mode, or audio we're playing) */
+  const agentSpeakingRef = useRef(false);
+  const lastAgentAudioRef = useRef(0);
+
   const tearDownSession = useCallback(async () => {
+    visionUnsubRef.current?.();
+    visionUnsubRef.current = null;
+    turnUnsubRef.current?.();
+    turnUnsubRef.current = null;
+    taskUnsubRef.current?.();
+    taskUnsubRef.current = null;
+    toneTapStopRef.current?.();
+    toneTapStopRef.current = null;
     const s = sessionRef.current;
     sessionRef.current = null;
     if (s) {
@@ -213,7 +246,9 @@ export const VoiceAgentProvider: FC<VoiceAgentProviderProps> = ({
           if (!greetedRef.current) {
             greetedRef.current = true;
             // ElevenLabs/OpenAI already speak first_message — don't also announce "Yes?"
-            if (activeProvider !== "openai" && activeProvider !== "elevenlabs") {
+            if (takeWakeAnswerMode()) {
+              hudAgentLog("WAKE · ANSWERING", "sys"); // the request that woke her arrives as the first turn
+            } else if (activeProvider !== "openai" && activeProvider !== "elevenlabs") {
               announceOnline();
               session.sendText?.(getWakeInstruction());
             } else {
@@ -235,6 +270,12 @@ export const VoiceAgentProvider: FC<VoiceAgentProviderProps> = ({
           hudAgentLog(`VOICE ERR ${err.message}`, "warn");
         };
         const onAudio = (pcm: ArrayBuffer, _rate: number) => {
+          lastAgentAudioRef.current = Date.now();
+          // still speaking — keep the caption
+          if (captionClearRef.current != null) {
+            window.clearTimeout(captionClearRef.current);
+            captionClearRef.current = null;
+          }
           streamerRef.current?.addPCM16(new Uint8Array(pcm));
         };
         const onTool = async (call: JarvisToolCall) => {
@@ -262,8 +303,76 @@ export const VoiceAgentProvider: FC<VoiceAgentProviderProps> = ({
         session.on("toolcall", onTool);
         session.on("volume", onVolume);
         session.on("vad", onVad);
+        session.on("speaking", (on: boolean) => {
+          agentSpeakingRef.current = on;
+        });
+        // Backup for "go standby" if the agent doesn't call code_act itself:
+        // a short utterance that is a sleep phrase ends the session.
+        const sleepMatcher = buildWakeMatcher();
+        session.on("transcript", (text: string) => {
+          if (text.trim().split(/\s+/).length <= 5 && sleepMatcher.sleep(text)) requestStandby("voice");
+        });
 
         await session.connect();
+
+        // Visual cortex → voice agent. The backend writes the words; we only relay.
+        visionUnsubRef.current?.();
+        visionUnsubRef.current = agentWSClient.onVisionContext((ctx) => {
+          if (sessionRef.current !== session) return;
+          try {
+            session.sendContext?.(ctx.text);
+            hudAgentLog(`SEE · ${ctx.text.replace(/^\[Vision\]\s*/, "").slice(0, 110)}`, "sys");
+          } catch (err) {
+            console.warn("[VoiceAgent] vision context failed", err);
+          }
+        });
+        agentWSClient.requestVisionContext();
+
+        // The only way speech reaches the provider: turns the backend routed to
+        // Mekkana. Anything not for her was archived locally (zero tokens).
+        turnUnsubRef.current?.();
+        turnUnsubRef.current = agentWSClient.onUserTurn((turn) => {
+          if (sessionRef.current !== session) return;
+          lastUserActivityRef.current = Date.now();
+          hudVoiceLog(`${turn.speaker ? turn.speaker.toUpperCase() : "YOU"} · ${turn.text.slice(0, 120)}`);
+          if (turn.text.trim().split(/\s+/).length <= 5 && sleepMatcher.sleep(turn.text)) requestStandby("voice");
+          session.sendText?.(turn.text);
+        });
+
+        // Background work (kernel subagents) finished → hand the result to her
+        // once she's not mid-sentence; she brings it into the conversation.
+        taskUnsubRef.current?.();
+        const delivered = new Set<number>();
+        const unsubResult = agentWSClient.onTaskResult((r) => {
+          if (sessionRef.current !== session || delivered.has(r.pid)) return;
+          delivered.add(r.pid);
+          const give = () => {
+            if (sessionRef.current !== session) return;
+            if (agentSpeakingRef.current || Date.now() - lastAgentAudioRef.current < 700) {
+              window.setTimeout(give, 400);
+              return;
+            }
+            hudAgentLog(`TASK #${r.pid} ${r.ok ? "DONE" : "FAILED"} · ${r.title.slice(0, 80)}`, r.ok ? "tool" : "warn");
+            session.sendText?.(`[Task #${r.pid} ${r.ok ? "done" : "failed"} — ${r.title}] ${r.text}`);
+            agentWSClient.ackTask(r.pid);
+          };
+          give();
+        });
+        const unsubEvent = agentWSClient.onTaskEvent((e) => {
+          if (sessionRef.current !== session) return;
+          hudAgentLog(`TASK #${e.pid} ${e.program.toUpperCase()} · ${e.note || e.state}`, "sys");
+        });
+        taskUnsubRef.current = () => {
+          unsubResult();
+          unsubEvent();
+        };
+
+        // Let the backend hear how the user sounds (paused while JARVIS talks)
+        toneTapStopRef.current?.();
+        toneTapStopRef.current = startToneTap({
+          isAgentSpeaking: () => agentSpeakingRef.current || Date.now() - lastAgentAudioRef.current < 700,
+        });
+
         setConnected(true);
         setConnecting(false);
         if (!greetedRef.current) {
@@ -283,6 +392,32 @@ export const VoiceAgentProvider: FC<VoiceAgentProviderProps> = ({
     },
     [provider, credentials, tearDownSession]
   );
+
+  // Standby (from the backend via code_act, or a sleep phrase): let the
+  // goodbye finish playing, then end the session → wake-word standby.
+  useEffect(() => {
+    let pending: number | null = null;
+    const off = onStandbyRequest((reason) => {
+      if (!sessionRef.current || pending != null) return;
+      hudAgentLog(`STANDBY · ${reason.toUpperCase()}`, "sys");
+      const started = Date.now();
+      let quietSince = 0;
+      pending = window.setInterval(() => {
+        const now = Date.now();
+        const quiet = !agentSpeakingRef.current && now - lastAgentAudioRef.current > 700;
+        quietSince = quiet ? quietSince || now : 0;
+        const done = (now - started > 1200 && quietSince && now - quietSince > 500) || now - started > 6000;
+        if (!done) return;
+        if (pending != null) window.clearInterval(pending);
+        pending = null;
+        void tearDownSession();
+      }, 150);
+    });
+    return () => {
+      off();
+      if (pending != null) window.clearInterval(pending);
+    };
+  }, [tearDownSession]);
 
   const disconnect = useCallback(async () => {
     await tearDownSession();

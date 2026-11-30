@@ -1,0 +1,13 @@
+{
+  "name": "get_site",
+  "type": "client",
+  "expects_response": true,
+  "response_timeout_secs": 10,
+  "description": "Read what is on the screen right now: page, open panels, caption, widget, and what the camera sees (faces, detections).",
+  "parameters": {
+    "type": "object",
+    "description": "No arguments",
+    "properties": {},
+    "required": []
+  }
+}

@@ -31,7 +31,9 @@
     "dev:client": "vite",
     "dev:server": "npm --prefix ../backend run dev",
     "dev:vision": "npm --prefix ../vision-yolo run dev",
-    "dev": "concurrently -k -n web,agent,yolo -c cyan,magenta,yellow \"npm:dev:client\" \"npm:dev:server\" \"npm:dev:vision\""
+    "dev": "concurrently -k -n web,agent,yolo,sub -c cyan,magenta,yellow,green \"npm:dev:client\" \"npm:dev:server\" \"npm:dev:vision\" \"npm:dev:subagent\"",
+    "dev:https": "JARVIS_HTTPS=1 npm run dev",
+    "dev:subagent": "cd ../subagent && (.venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8020 --log-level warning || (echo '[subagent] not running - browser tasks will fail until it is'; while :; do sleep 3600; done))"
   },
   "devDependencies": {
     "@types/lodash": "^4.17.13",
@@ -40,6 +42,7 @@
     "@types/react-dom": "^18.3.1",
     "@types/react-syntax-highlighter": "^15.5.13",
     "@types/three": "^0.177.0",
+    "@vitejs/plugin-basic-ssl": "^1.2.0",
     "@vitejs/plugin-react": "^4.3.4",
     "concurrently": "^9.1.2",
     "typescript": "^5.6.3",

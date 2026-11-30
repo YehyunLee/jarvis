@@ -11,6 +11,10 @@ export type VoiceSessionEvents = {
   volume: (v: number) => void;
   /** Voice activity score 0–1 when the provider exposes it */
   vad: (score: number) => void;
+  /** Agent started / stopped talking (providers that play their own audio) */
+  speaking: (on: boolean) => void;
+  /** What the user said (final transcript), when the provider gives it */
+  transcript: (text: string) => void;
 };
 
 export type VoiceSession = {
@@ -24,6 +28,8 @@ export type VoiceSession = {
   /** Push mic PCM16 base64 when managesMic is false */
   sendPcmBase64(data: string): void;
   sendText?(text: string): void;
+  /** Silent background context (e.g. who the camera sees) — must not force a reply */
+  sendContext?(text: string): void;
   sendToolResult?(callId: string, name: string, result: unknown): void;
   on<K extends keyof VoiceSessionEvents>(
     event: K,

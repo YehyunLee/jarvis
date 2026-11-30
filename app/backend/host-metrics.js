@@ -176,14 +176,36 @@ function escapeHtml(s) {
     .replace(/"/g, "&quot;");
 }
 
+/** How a person would say a percentage: "about 11 percent", "just under half" */
+function sayPercent(p) {
+  const n = Math.round(Number(p) || 0);
+  if (n <= 2) return "barely anything";
+  if (n >= 47 && n <= 53) return "about half";
+  if (n >= 97) return "pretty much maxed out";
+  return `about ${n} percent`;
+}
+
+function busyness(p) {
+  const n = Number(p) || 0;
+  if (n < 25) return "it's pretty relaxed";
+  if (n < 60) return "it's moderately busy";
+  if (n < 85) return "it's working hard";
+  return "it's really struggling";
+}
+
+/** Spoken summary — rounded and conversational, never a wall of decimals */
 function spokenSummary(metrics, intent) {
+  const cpu = metrics.cpu.percent;
+  const mem = metrics.memory.percent;
+  const used = Math.round(Number(metrics.memory.usedGb) || 0);
+  const total = Math.round(Number(metrics.memory.totalGb) || 0);
   if (intent === "memory") {
-    return `Memory is at ${metrics.memory.percent.toFixed(0)} percent — ${metrics.memory.usedGb} of ${metrics.memory.totalGb} gigabytes.`;
+    return `Memory's at ${sayPercent(mem)} — roughly ${used} of ${total} gigs in use${mem > 85 ? ", so it's getting tight" : ""}.`;
   }
   if (intent === "cpu") {
-    return `CPU is at ${metrics.cpu.percent.toFixed(0)} percent across ${metrics.cpu.cores} cores.`;
+    return `CPU's at ${sayPercent(cpu)} across ${metrics.cpu.cores} cores — ${busyness(cpu)}.`;
   }
-  return `CPU ${metrics.cpu.percent.toFixed(0)} percent, memory ${metrics.memory.percent.toFixed(0)} percent.`;
+  return `CPU's at ${sayPercent(cpu)} and memory's at ${sayPercent(mem)} — overall ${busyness(Math.max(cpu, mem * 0.8))}.`;
 }
 
 async function runCodeAct(query, { save = true } = {}) {

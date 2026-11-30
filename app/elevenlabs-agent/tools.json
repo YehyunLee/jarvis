@@ -29,6 +29,16 @@
             "type": "client",
             "config": "tool_configs/code_act.json",
             "id": "tool_4701m8jggn0vf1ps263q043cqcax"
+        },
+        {
+            "type": "client",
+            "config": "tool_configs/set_site.json",
+            "id": "tool_8701m8kyccyzedcs2dngnwwcyqj3"
+        },
+        {
+            "type": "client",
+            "config": "tool_configs/get_site.json",
+            "id": "tool_1201m8kycd1herq8h8yc2w6549hx"
         }
     ]
 }
