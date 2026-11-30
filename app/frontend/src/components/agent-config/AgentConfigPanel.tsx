@@ -31,6 +31,7 @@ import {
   FiZap,
 } from "react-icons/fi";
 import { agentWSClient } from "../../lib/agent-ws-client";
+import { getUi, onUi, setUi } from "../../lib/hud-bus";
 import {
   VOICE_PROVIDERS,
   getVoiceProviderDef,
@@ -91,8 +92,11 @@ export function AgentConfigPanel({
       : "gemini-live"
   );
   const [draft, setDraft] = useState<VoiceCredentials>(credentials);
-  const [textScale, setTextScale] = useState(1);
-  const [layoutMode, setLayoutMode] = useState<"free" | "arc" | "ring">("free");
+  // Display settings are backend-owned (ui.settings)
+  const [uiSettings, setUiSettings] = useState(() => getUi().settings);
+  useEffect(() => onUi((u) => setUiSettings(u.settings)), []);
+  const textScale = uiSettings.textScale;
+  const layoutMode = uiSettings.layoutMode;
   const [connected, setConnected] = useState(agentWSClient.isConnected());
   const [savedFlash, setSavedFlash] = useState(false);
 
@@ -140,8 +144,7 @@ export function AgentConfigPanel({
   };
 
   const applyLayout = (mode: "free" | "arc" | "ring") => {
-    setLayoutMode(mode);
-    localStorage.setItem("jarvis_layout_mode", mode);
+    setUi({ settings: { layoutMode: mode } });
     const api = scene();
     if (!api || mode === "free") return;
     api.layoutWindows({ mode });
@@ -149,8 +152,7 @@ export function AgentConfigPanel({
 
   const applyScale = (scale: number) => {
     const s = Math.min(2.2, Math.max(0.75, scale));
-    setTextScale(s);
-    localStorage.setItem("jarvis_text_scale", String(s));
+    setUi({ settings: { textScale: s } });
     scene()?.setTextScale(s);
   };
 

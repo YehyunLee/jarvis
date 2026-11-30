@@ -1,0 +1,56 @@
+{
+  "_about": "Concept ontology for memory search. Each concept: parent (is-a) + terms (lowercase words/phrases that mark it). Searching a concept also finds its descendants (school → homework, exam…). Edit freely; reloaded on backend start.",
+  "concepts": {
+    "people_life": { "parent": null, "terms": [] },
+    "family": { "parent": "people_life", "terms": ["family", "mom", "mum", "mommy", "dad", "daddy", "parents", "grandma", "grandpa", "granny", "nana", "grandparents", "brother", "sister", "sibling", "uncle", "aunt", "auntie", "cousin", "baby", "kids", "son", "daughter", "wife", "husband"] },
+    "friends": { "parent": "people_life", "terms": ["friend", "friends", "buddy", "classmate", "neighbour", "neighbor", "playdate", "sleepover"] },
+    "relationship": { "parent": "people_life", "terms": ["love", "date", "girlfriend", "boyfriend", "miss you", "anniversary", "romantic"] },
+
+    "education": { "parent": null, "terms": ["learn", "learning", "study", "studying"] },
+    "school": { "parent": "education", "terms": ["school", "class", "classroom", "teacher", "principal", "kindergarten", "preschool", "recess", "bus stop", "school bus"] },
+    "homework": { "parent": "school", "terms": ["homework", "assignment", "worksheet", "project due"] },
+    "exam": { "parent": "school", "terms": ["test", "exam", "quiz", "midterm", "final", "spelling test", "grade", "grades", "report card", "marks"] },
+    "subjects": { "parent": "school", "terms": ["math", "maths", "reading", "spelling", "science", "history", "art", "music class", "gym", "french", "english", "coding"] },
+    "university": { "parent": "education", "terms": ["university", "college", "lecture", "professor", "co-op", "coop", "semester", "course", "waterloo"] },
+
+    "work": { "parent": null, "terms": ["work", "job", "office", "boss", "colleague", "coworker", "career", "internship", "interview", "resume", "salary"] },
+    "meeting": { "parent": "work", "terms": ["meeting", "standup", "call with", "sync", "presentation", "demo"] },
+    "deadline": { "parent": "work", "terms": ["deadline", "due date", "due tomorrow", "due friday", "submit", "ship it"] },
+    "tech": { "parent": "work", "terms": ["computer", "laptop", "code", "coding", "bug", "server", "app", "website", "ai", "model", "gpu", "cpu", "jetson", "glasses", "camera", "phone", "wifi", "internet", "mekkana", "jarvis"] },
+
+    "food": { "parent": null, "terms": ["food", "eat", "eating", "hungry", "meal", "cook", "cooking", "recipe"] },
+    "meals": { "parent": "food", "terms": ["breakfast", "lunch", "dinner", "supper", "snack", "dessert", "brunch"] },
+    "groceries": { "parent": "food", "terms": ["groceries", "grocery", "milk", "eggs", "bread", "butter", "cheese", "fruit", "vegetables", "apples", "bananas", "rice", "noodles", "chicken", "meat", "fish", "juice", "cereal"] },
+    "treats": { "parent": "food", "terms": ["candy", "chocolate", "ice cream", "cake", "cookie", "cookies", "pizza", "chips", "bubble tea", "boba"] },
+
+    "shopping": { "parent": null, "terms": ["shop", "shopping", "store", "buy", "bought", "order", "ordered", "amazon", "costco", "walmart", "mall", "price", "cheap", "expensive"] },
+    "money": { "parent": "shopping", "terms": ["money", "pay", "paid", "bill", "bills", "rent", "bank", "budget", "save money", "allowance", "dollars"] },
+
+    "home": { "parent": null, "terms": ["home", "house", "room", "bedroom", "kitchen", "living room", "garage", "backyard"] },
+    "chores": { "parent": "home", "terms": ["chores", "clean", "cleaning", "tidy", "laundry", "dishes", "vacuum", "trash", "garbage", "recycling", "make your bed"] },
+    "repairs": { "parent": "home", "terms": ["fix", "broken", "repair", "leak", "plumber", "light bulb"] },
+
+    "health": { "parent": null, "terms": ["health", "healthy", "doctor", "dentist", "hospital", "clinic", "appointment"] },
+    "sickness": { "parent": "health", "terms": ["sick", "ill", "cold", "flu", "fever", "cough", "headache", "stomach ache", "hurt", "pain", "medicine", "allergy"] },
+    "sleep": { "parent": "health", "terms": ["sleep", "sleeping", "tired", "nap", "bedtime", "woke up", "insomnia", "exhausted"] },
+    "exercise": { "parent": "health", "terms": ["exercise", "workout", "gym", "run", "running", "walk", "swim", "swimming", "bike", "soccer", "basketball", "hockey", "skating", "sports", "practice"] },
+
+    "feelings": { "parent": null, "terms": ["feel", "feeling", "mood"] },
+    "positive_feelings": { "parent": "feelings", "terms": ["happy", "glad", "excited", "proud", "love it", "great", "awesome", "fun", "yay"] },
+    "negative_feelings": { "parent": "feelings", "terms": ["sad", "upset", "angry", "mad", "annoyed", "annoying", "frustrated", "worried", "scared", "stressed", "anxious", "lonely", "bored", "crying", "cry"] },
+
+    "plans": { "parent": null, "terms": ["plan", "plans", "tomorrow", "tonight", "this weekend", "next week", "later", "going to", "schedule", "reminder", "remind me"] },
+    "events": { "parent": "plans", "terms": ["party", "birthday", "wedding", "holiday", "christmas", "halloween", "thanksgiving", "new year", "lunar new year", "vacation", "celebration", "concert", "show"] },
+    "travel": { "parent": "plans", "terms": ["trip", "travel", "flight", "airport", "plane", "train", "drive", "driving", "car", "road trip", "hotel", "visit", "visiting", "leaving"] },
+    "appointments": { "parent": "plans", "terms": ["appointment", "booking", "reservation", "pick up", "drop off", "pickup"] },
+
+    "play": { "parent": null, "terms": ["play", "playing", "game", "games", "toy", "toys", "lego", "puzzle", "draw", "drawing", "paint", "painting"] },
+    "media": { "parent": "play", "terms": ["movie", "movies", "tv", "show", "episode", "netflix", "youtube", "video", "cartoon", "song", "music", "book", "story"] },
+    "outdoors": { "parent": "play", "terms": ["park", "playground", "outside", "beach", "snow", "camping", "hike", "garden"] },
+
+    "animals": { "parent": null, "terms": ["animal", "animals", "zoo"] },
+    "pets": { "parent": "animals", "terms": ["pet", "pets", "dog", "puppy", "cat", "kitten", "fish tank", "hamster", "bunny", "walk the dog", "feed the cat"] },
+
+    "weather": { "parent": null, "terms": ["weather", "rain", "raining", "snow", "snowing", "sunny", "cold out", "hot out", "storm", "wind", "temperature", "forecast"] }
+  }
+}

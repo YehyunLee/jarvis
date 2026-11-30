@@ -1,6 +1,6 @@
 /**
- * Map edge face tracks → HUD labels.
- * Daemon assigns a stable UUID label (Face-a3f2) per person until a gallery name exists.
+ * Map backend face labels → HUD display fields.
+ * The backend assigns identity (name, Face-a3f2, or Unknown-N); this only formats it.
  */
 
 export function identifyFace(edge: {
@@ -20,12 +20,8 @@ export function identifyFace(edge: {
   const cat = String(edge.category || "").toLowerCase();
   const isFace = cat === "face" || raw.includes("face");
 
-  const stableLabel = () => {
-    if (edge.identity?.trim()) return edge.identity.trim();
-    if (edge.face_uid?.trim()) return `Face-${edge.face_uid.trim()}`;
-    if (edge.track_id != null) return `Face-${edge.track_id}`;
-    return "Face";
-  };
+  // Identity is decided by the backend (face-identity.js) — display it as-is
+  const stableLabel = () => edge.identity?.trim() || "Face";
 
   if (isFace) {
     const name = stableLabel();

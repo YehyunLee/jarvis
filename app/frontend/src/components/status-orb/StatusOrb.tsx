@@ -12,18 +12,19 @@ import {
 } from "react";
 import { agentWSClient } from "../../lib/agent-ws-client";
 import { AudioRecorder } from "../../lib/audio-recorder";
-import { hudAgentLog } from "../../lib/hud-bus";
+import { getUi, hudAgentLog, onUi, onWakeCommand, setUi } from "../../lib/hud-bus";
+import { startWakeStream } from "../../lib/voice/wake-stream";
 import type { VoiceCredentials, VoiceProviderId } from "../../lib/voice-providers";
 import {
   agentAddressName,
   agentWakeExample,
 } from "../../lib/agent-soul";
-import { startWakeWordListener } from "../../lib/voice/wake-word";
 import { useVoiceAgent } from "../../contexts/VoiceAgentContext";
 import { WakeGuide } from "./WakeGuide";
 import "./status-orb.scss";
+import { identifyWakeSpeaker, type WakeAudio } from "../../lib/voice/wake-audio";
+import { setBackendWakeGreeting, setWakeAnswerMode } from "../../lib/voice/wake-greeting";
 
-const STORAGE_KEY = "jarvis_orb_pos_v1";
 /** Default bottom-center (classic Mark II dock) */
 const DEFAULT_POS = { x: 50, y: 92 };
 const DRAG_THRESHOLD_PX = 6;
@@ -37,23 +38,10 @@ function clampPos(x: number, y: number): Pos {
   };
 }
 
+/** Orb position is backend-owned (ui.orb); null = default dock */
 function readPos(): Pos {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_POS };
-    const p = JSON.parse(raw) as Pos;
-    if (
-      typeof p.x === "number" &&
-      typeof p.y === "number" &&
-      Number.isFinite(p.x) &&
-      Number.isFinite(p.y)
-    ) {
-      return clampPos(p.x, p.y);
-    }
-  } catch {
-    /* ignore */
-  }
-  return { ...DEFAULT_POS };
+  const p = getUi().orb;
+  return p ? clampPos(p.x, p.y) : { ...DEFAULT_POS };
 }
 
 export type StatusOrbProps = {
@@ -95,6 +83,20 @@ export function StatusOrb({
   const pressTimer = useRef<number | null>(null);
   const longPressed = useRef(false);
   const suppressClick = useRef(false);
+  // Follow the backend (agents can move the orb) — except mid-drag
+  useEffect(
+    () =>
+      onUi(() => {
+        if (dragRef.current) return;
+        const next = readPos();
+        if (next.x !== posRef.current.x || next.y !== posRef.current.y) {
+          posRef.current = next;
+          setPos(next);
+        }
+      }),
+    []
+  );
+
   const dragRef = useRef<{
     startX: number;
     startY: number;
@@ -194,11 +196,7 @@ export function StatusOrb({
       document.body.style.removeProperty("user-select");
       if (d.moved) {
         suppressClick.current = true;
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(posRef.current));
-        } catch {
-          /* ignore */
-        }
+        setUi({ orb: { ...posRef.current } });
         clearPress();
       }
     };
@@ -230,8 +228,10 @@ export function StatusOrb({
   const talking = talkEnergy > 0.12;
 
   const wakeWordStopRef = useRef<(() => void) | null>(null);
+  /** Phone link opened without a tap yet — show "tap to talk" */
+  const [tapToWake, setTapToWake] = useState(false);
 
-  const wakeAgent = useCallback(async () => {
+  const wakeAgent = useCallback(async (opts?: { greeting?: string; who?: string | null; answer?: boolean }) => {
     if (agentAlive || connecting) return;
     if (!hasCredentials) {
       setGuideOpen(true);
@@ -244,8 +244,24 @@ export function StatusOrb({
       /* ignore */
     }
     wakeWordStopRef.current = null;
+    // Who said it? Backend already decided (wake command) — or, on the browser
+    // fallback path, send it the last seconds of audio to decide now.
+    const clip = opts?.greeting || opts?.answer ? null : wakeAudioRef.current?.takeClip(3) ?? null;
+    wakeAudioRef.current?.stop();
+    wakeAudioRef.current = null;
     try {
       hudAgentLog(`WAKE · ${agentAddressName().toUpperCase()}`, "sys");
+      if (opts?.answer) {
+        setWakeAnswerMode(); // backend hands over the request as the first turn
+        if (opts.who) hudAgentLog(`WAKE · ${opts.who.toUpperCase()}`, "sys");
+      } else if (opts?.greeting) {
+        setBackendWakeGreeting(opts.greeting);
+        if (opts.who) hudAgentLog(`WAKE · ${opts.who.toUpperCase()}`, "sys");
+      } else {
+        const who = await identifyWakeSpeaker(clip);
+        setBackendWakeGreeting(who?.greeting);
+        if (who?.person?.name) hudAgentLog(`WAKE · ${who.person.name.toUpperCase()} (${who.via})`, "sys");
+      }
       await connect();
     } catch (err) {
       console.error("[StatusOrb] wake failed:", err);
@@ -257,28 +273,100 @@ export function StatusOrb({
     }
   }, [agentAlive, connecting, hasCredentials, connect]);
 
+  /** Last few seconds of standby audio, for "who said Hi Jarvis?" */
+  const wakeAudioRef = useRef<WakeAudio | null>(null);
+
+  // Stable handle so the listener isn't torn down whenever wakeAgent's identity changes
+  const wakeAgentRef = useRef(wakeAgent);
+  wakeAgentRef.current = wakeAgent;
+
+  // Backend says wake (wake word · look-to-talk · phone link)
+  useEffect(
+    () =>
+      onWakeCommand((cmd) => {
+        void wakeAgentRef.current({ greeting: cmd.greeting || undefined, who: cmd.person?.name ?? null, answer: !!cmd.utterance });
+      }),
+    []
+  );
+
+  // Tell the backend whether we're on standby — it only wakes from standby
+  useEffect(() => {
+    const state = agentAlive ? "active" : connecting ? "connecting" : "standby";
+    const report = () => agentWSClient.sendTelemetry({ voice_state: state });
+    report();
+    const id = window.setInterval(report, 5000);
+    return () => window.clearInterval(id);
+  }, [agentAlive, connecting]);
+
+  // Phone shortcut: "/?wake=1" asks the backend to wake. Phones only allow audio
+  // after a tap, so if this page hasn't been touched yet, wait for one tap.
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (!params.has("wake")) return;
+    params.delete("wake");
+    history.replaceState(null, "", `${location.pathname}${params.toString() ? `?${params}` : ""}${location.hash}`);
+    const ask = () => {
+      const send = () => agentWSClient.sendStateUpdate("wake_request", { source: "link" });
+      if (agentWSClient.isConnected()) send();
+      else window.setTimeout(send, 1200);
+    };
+    const activated = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation
+      ?.hasBeenActive;
+    if (activated) {
+      ask();
+      return;
+    }
+    setTapToWake(true);
+    const onTap = () => {
+      setTapToWake(false);
+      ask();
+    };
+    window.addEventListener("pointerdown", onTap, { once: true });
+    return () => window.removeEventListener("pointerdown", onTap);
+  }, []);
+
   // Standby: listen for greeting + [name] only — never while session owns the mic
   useEffect(() => {
     if (!hasCredentials || guideOpen) return;
     if (agentAlive || connecting) {
       wakeWordStopRef.current?.();
       wakeWordStopRef.current = null;
+      wakeAudioRef.current?.stop();
+      wakeAudioRef.current = null;
       return;
     }
-    const stop = startWakeWordListener({
-      onWake: () => {
-        void wakeAgent();
-      },
-      onError: (msg) => hudAgentLog(msg, "warn"),
-      onListening: (example) =>
-        hudAgentLog(`WAKE LISTENING · say “${example}”`, "sys"),
-    });
+    // Stream the mic to the backend, which runs "hey jarvis", "hey Mekkana" and
+    // look-to-talk on this machine and sends "wake". Standby never uses a cloud
+    // service or tokens: if the local wake model is down, retry it (tap still wakes).
+    let streamStop: (() => void) | null = null;
+    let retry: number | null = null;
+    let stopped = false;
+    const connect = () => {
+      if (stopped) return;
+      streamStop = startWakeStream({
+        onUnavailable: () => {
+          if (stopped) return;
+          hudAgentLog("WAKE · LOCAL MODEL DOWN — RETRYING (tap the orb to wake)", "warn");
+          retry = window.setTimeout(connect, 5000);
+        },
+        onReady: () => hudAgentLog(`WAKE LISTENING · say “${agentWakeExample()}” or just look and talk`, "sys"),
+      });
+    };
+    connect();
+    const stop = () => {
+      stopped = true;
+      if (retry) window.clearTimeout(retry);
+      streamStop?.();
+      streamStop = null;
+    };
     wakeWordStopRef.current = stop;
     return () => {
       stop();
       if (wakeWordStopRef.current === stop) wakeWordStopRef.current = null;
+      wakeAudioRef.current?.stop();
+      wakeAudioRef.current = null;
     };
-  }, [hasCredentials, agentAlive, connecting, guideOpen, wakeAgent]);
+  }, [hasCredentials, agentAlive, connecting, guideOpen]);
 
   const clearPress = () => {
     if (pressTimer.current) {
@@ -314,7 +402,7 @@ export function StatusOrb({
       return;
     }
     if (dragRef.current?.moved) return;
-    // Browser fallback: tap wakes if SpeechRecognition didn't arm / unsupported
+    // Tap wakes too (always local)
     if (!agentAlive && !connecting) void wakeAgent();
   };
 
@@ -324,11 +412,7 @@ export function StatusOrb({
     const home = { ...DEFAULT_POS };
     posRef.current = home;
     setPos(home);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(home));
-    } catch {
-      /* ignore */
-    }
+    setUi({ orb: null });
   };
 
   return (
@@ -413,6 +497,32 @@ export function StatusOrb({
           </svg>
         </button>
       </nav>
+
+      {tapToWake && (
+        <div
+          role="button"
+          aria-label={`Tap to talk to ${agentAddressName()}`}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 9999,
+            display: "grid",
+            placeItems: "center",
+            background: "rgba(0, 12, 18, 0.72)",
+            color: "#bff4ff",
+            font: "600 20px/1.4 'IBM Plex Sans', system-ui, sans-serif",
+            letterSpacing: "0.08em",
+            textAlign: "center",
+            backdropFilter: "blur(4px)",
+          }}
+        >
+          TAP ANYWHERE TO TALK
+          <br />
+          <span style={{ fontSize: 13, opacity: 0.7, letterSpacing: "0.04em" }}>
+            Your phone needs one tap before {agentAddressName()} can speak
+          </span>
+        </div>
+      )}
 
       <WakeGuide
         open={guideOpen}

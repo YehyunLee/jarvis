@@ -10,3 +10,10 @@ app/agents/credentials.json
 app/backend/data/
 app/vision-yolo/data/
 .DS_Store
+
+# Obsidian per-user UI state
+jarvis-obsidian/.obsidian/workspace*.json
+jarvis-obsidian/.obsidian/cache
+
+# built frontend (start.js rebuilds it)
+app/frontend/dist/

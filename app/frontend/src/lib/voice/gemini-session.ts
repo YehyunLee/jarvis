@@ -6,95 +6,18 @@ import {
 } from "@google/genai";
 import { EventEmitter } from "eventemitter3";
 import { GenAILiveClient } from "../genai-live-client";
-import { executeJarvisTool } from "../jarvis-tools";
+import { CODE_ACT_DESCRIPTION, executeJarvisTool } from "../jarvis-tools";
 import { getAgentSystemPrompt } from "../agent-soul";
 import type { CreateSessionOpts, VoiceSession } from "./types";
 
-const renderHtmlDecl: FunctionDeclaration = {
-  name: "render_html_file",
-  description:
-    "Display a complete HTML document as a spatial AR panel in front of the user.",
-  parameters: {
-    type: Type.OBJECT,
-    properties: {
-      html_file: { type: Type.STRING },
-      title: { type: Type.STRING },
-      panel: { type: Type.STRING },
-    },
-    required: ["html_file"],
-  },
-};
-
-const layoutDecl: FunctionDeclaration = {
-  name: "layout_windows",
-  description: "Arrange all panels: arc, ring, or leave free.",
-  parameters: {
-    type: Type.OBJECT,
-    properties: {
-      mode: { type: Type.STRING },
-      radius: { type: Type.NUMBER },
-    },
-  },
-};
-
-const announceDecl: FunctionDeclaration = {
-  name: "announce",
-  description: "Show a large on-screen announcement.",
-  parameters: {
-    type: Type.OBJECT,
-    properties: { message: { type: Type.STRING } },
-    required: ["message"],
-  },
-};
-
-const clearDecl: FunctionDeclaration = {
-  name: "clear_windows",
-  description: "Clear all AR panels.",
-  parameters: { type: Type.OBJECT, properties: {} },
-};
-
-const setHudDecl: FunctionDeclaration = {
-  name: "set_hud",
-  description:
-    "Show or hide HUD chrome. All panels/logs are OFF by default — only enable when the user asks. clear:true hides everything.",
-  parameters: {
-    type: Type.OBJECT,
-    properties: {
-      clear: { type: Type.BOOLEAN },
-      reticle: { type: Type.BOOLEAN },
-      boxes: {
-        type: Type.BOOLEAN,
-        description: "Show YOLO / face detection boxes on ego cam",
-      },
-      focus_x: { type: Type.NUMBER },
-      focus_y: { type: Type.NUMBER },
-      focus_label: { type: Type.STRING },
-      minimap: { type: Type.BOOLEAN },
-      perception: { type: Type.BOOLEAN },
-      acquisition: { type: Type.BOOLEAN },
-      biometrics: { type: Type.BOOLEAN },
-      gauges: { type: Type.BOOLEAN },
-      sensor: { type: Type.BOOLEAN },
-      agent_log: { type: Type.BOOLEAN },
-      voice_log: { type: Type.BOOLEAN },
-      emotion_log: { type: Type.BOOLEAN },
-      tone_log: { type: Type.BOOLEAN },
-      threat: { type: Type.BOOLEAN },
-    },
-  },
-};
-
+/** The agent has one tool: code_act (a subagent decides what to do) */
 const codeActDecl: FunctionDeclaration = {
   name: "code_act",
-  description:
-    "Measure real host CPU/memory/system stats and show an AR panel. Use when the user asks for CPU usage, RAM, load, or system stats.",
+  description: CODE_ACT_DESCRIPTION,
   parameters: {
     type: Type.OBJECT,
     properties: {
-      query: {
-        type: Type.STRING,
-        description: 'e.g. "cpu usage", "memory", "system stats"',
-      },
+      query: { type: Type.STRING, description: "what they want, in plain words (who and what it's about)" },
     },
     required: ["query"],
   },
@@ -157,21 +80,10 @@ export function createGeminiSession(opts: CreateSessionOpts): VoiceSession {
           voiceConfig: { prebuiltVoiceConfig: { voiceName: "Aoede" } },
         } as any,
         systemInstruction: {
-          parts: [{ text: getAgentSystemPrompt() }],
+          parts: [{ text: getAgentSystemPrompt(undefined, "gemini") }],
         },
-        tools: [
-          { googleSearch: {} },
-          {
-            functionDeclarations: [
-              renderHtmlDecl,
-              layoutDecl,
-              announceDecl,
-              clearDecl,
-              setHudDecl,
-              codeActDecl,
-            ],
-          },
-        ],
+        // one tool — web lookups and everything else go through code_act's subagents
+        tools: [{ functionDeclarations: [codeActDecl] }],
       });
       if (!ok && client.status !== "connected") {
         throw new Error("Gemini Live failed to connect");
@@ -184,14 +96,15 @@ export function createGeminiSession(opts: CreateSessionOpts): VoiceSession {
       connected = false;
       bus.emit("close");
     },
-    sendPcmBase64(data: string) {
-      if (!connected) return;
-      client.sendRealtimeInput([
-        { mimeType: "audio/pcm;rate=16000", data },
-      ]);
+    sendPcmBase64() {
+      /* mic goes to the backend's turn router, never straight to Gemini */
     },
     sendText(text: string) {
       client.send([{ text }], true);
+    },
+    sendContext(text: string) {
+      if (!connected) return;
+      client.send([{ text }], false); // turnComplete=false → context, not a prompt
     },
     on(event, handler) {
       bus.on(event, handler as any);

@@ -16,6 +16,8 @@
   "author": "DKK",
   "license": "MIT",
   "dependencies": {
+    "hnswlib-node": "^3.0.0",
+    "playwright-core": "^1.65.1",
     "ws": "^8.14.2"
   }
 }

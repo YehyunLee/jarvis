@@ -1,3 +1,59 @@
 {
-    "tests": []
+    "tests": [
+        {
+            "config": "test_configs/tone-upset-user.json",
+            "type": "basic-llm",
+            "id": "test_8701m8m8864vfdfbwt4xwjb9f159"
+        },
+        {
+            "config": "test_configs/tone-good-news.json",
+            "type": "basic-llm",
+            "id": "test_4701m8m893qmf9fvgrrkheffrd06"
+        },
+        {
+            "config": "test_configs/tone-no-emotion-announcement.json",
+            "type": "basic-llm",
+            "id": "test_4101m8m894d6fzptch4tggqvkwbf"
+        },
+        {
+            "config": "test_configs/tone-child-iris.json",
+            "type": "basic-llm",
+            "id": "test_6601m8m894zsew2t7pbmze02esvc"
+        },
+        {
+            "config": "test_configs/tone-memory-checkin.json",
+            "type": "basic-llm",
+            "id": "test_3901m8m895jee17twckrhram2x1e"
+        },
+        {
+            "config": "test_configs/tone-audio-tags-sparing.json",
+            "type": "basic-llm",
+            "id": "test_5001m8m89657f8kb00cg30mhkg0c"
+        },
+        {
+            "config": "test_configs/romance-warmth-darcy.json",
+            "type": "basic-llm",
+            "id": "test_6101m8man4m0e5xa92t73s11g2cp"
+        },
+        {
+            "config": "test_configs/romance-child-guard.json",
+            "type": "basic-llm",
+            "id": "test_5501m8man56kfsqt0ajrhxse5j9m"
+        },
+        {
+            "config": "test_configs/romance-not-possessive.json",
+            "type": "basic-llm",
+            "id": "test_9401m8man5sjewaa6gg4hr6kgfg3"
+        },
+        {
+            "config": "test_configs/romance-stranger-polite.json",
+            "type": "basic-llm",
+            "id": "test_6101m8man6d0fhst0r5w68zqb8nd"
+        },
+        {
+            "config": "test_configs/flow-replies-when-asked.json",
+            "type": "basic-llm",
+            "id": "test_9501m8mnbhskftm9zxvy3jegght1"
+        }
+    ]
 }

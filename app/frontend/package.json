@@ -31,7 +31,8 @@
     "dev:client": "vite",
     "dev:server": "npm --prefix ../backend run dev",
     "dev:vision": "npm --prefix ../vision-yolo run dev",
-    "dev": "concurrently -k -n web,agent,yolo -c cyan,magenta,yellow \"npm:dev:client\" \"npm:dev:server\" \"npm:dev:vision\""
+    "dev": "concurrently -k -n web,agent,yolo -c cyan,magenta,yellow \"npm:dev:client\" \"npm:dev:server\" \"npm:dev:vision\"",
+    "dev:https": "JARVIS_HTTPS=1 npm run dev"
   },
   "devDependencies": {
     "@types/lodash": "^4.17.13",
@@ -40,6 +41,7 @@
     "@types/react-dom": "^18.3.1",
     "@types/react-syntax-highlighter": "^15.5.13",
     "@types/three": "^0.177.0",
+    "@vitejs/plugin-basic-ssl": "^1.2.0",
     "@vitejs/plugin-react": "^4.3.4",
     "concurrently": "^9.1.2",
     "typescript": "^5.6.3",

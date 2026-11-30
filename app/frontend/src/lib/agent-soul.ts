@@ -39,6 +39,10 @@ export type AgentSoul = {
     activation_phrases?: string[];
     examples?: string[];
     asr_aliases?: string[];
+    /** Every name that wakes the agent (e.g. ["Mekkana", "Jarvis"]) */
+    names?: string[];
+    /** Greetings for the agent's primary person (backend picks) */
+    acknowledgments_primary?: string[];
     sleep_phrases?: string[];
     first_message: string;
     acknowledgments?: string[];
@@ -46,6 +50,8 @@ export type AgentSoul = {
   soul: {
     core?: string;
     system_prompt: string;
+    /** Extra prompt per voice provider (e.g. ElevenLabs v3 audio-tag guidance) */
+    voice_notes?: Record<string, string>;
   };
   tools_policy?: {
     hud_default?: string;
@@ -309,16 +315,17 @@ export function agentFirstMessage(soul?: AgentSoul): string {
   return s.wake.first_message || s.wake.acknowledgments?.[0] || "…";
 }
 
-export function getAgentSystemPrompt(soul?: AgentSoul): string {
+export function getAgentSystemPrompt(soul?: AgentSoul, provider?: string): string {
   ensureReady();
   const s = soul || getActiveAgentSoul();
+  const voice = provider && s.soul.voice_notes?.[provider] ? `\n\n${s.soul.voice_notes[provider].trim()}` : "";
   const notes = s.tools_policy?.notes?.length
     ? `\nTools policy:\n${s.tools_policy.notes.map((n) => `- ${n}`).join("\n")}`
     : "";
   const safety = runtime.hudSafetySuffix
     ? `\n${runtime.hudSafetySuffix}`
     : "";
-  return `${s.soul.system_prompt.trim()}${notes}${safety}`.trim();
+  return `${s.soul.system_prompt.trim()}${voice}${notes}${safety}`.trim();
 }
 
 export function getAgentWakeInstruction(soul?: AgentSoul): string {
@@ -327,7 +334,15 @@ export function getAgentWakeInstruction(soul?: AgentSoul): string {
   const acks = (s.wake.acknowledgments || [s.wake.first_message])
     .map((a) => `"${a}"`)
     .join(" / ");
-  return `The operator just woke you with greeting + your name (e.g. "${agentWakeExample(s)}"). You are ${s.full_name || s.name}, addressed as ${name}. Respond with one soft acknowledgment only — ${acks}. Do not mention the HUD, interface, panels, or AR. Do not offer a menu. Then wait. Keep all panels and logs closed.`;
+  return `They just said hello to you by name (something like "${agentWakeExample(s)}"). You're ${s.full_name || s.name}; they call you ${name}. Say a quick, natural hello the way a friend would — something like ${acks}, in your own words, and don't repeat the same one every time. Don't mention the HUD, interface, panels or AR, and don't offer a menu. Then let them talk. Keep all panels and logs closed.`;
+}
+
+/** A spoken wake greeting, varied so it doesn't sound canned. */
+export function agentWakeGreeting(soul?: AgentSoul): string {
+  const s = soul || getActiveAgentSoul();
+  const pool = (s.wake.acknowledgments || []).map((a) => a.trim()).filter(Boolean);
+  if (!pool.length) return agentFirstMessage(s);
+  return pool[Math.floor(Math.random() * pool.length)];
 }
 
 export function getAgentElevenLabsId(soul?: AgentSoul): string | undefined {

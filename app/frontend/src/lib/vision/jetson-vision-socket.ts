@@ -1,6 +1,7 @@
 /**
  * Real-time socket to the Jetson edge vision daemon (Mac-sim or Nano).
- * Proxied as /vision/ws → ws://localhost:8010/ws in Vite.
+ * Proxied as /vision/ws → backend (:3001), which labels faces and forwards
+ * frames to the Python model service (:8010).
  */
 
 export type EdgeFocus = {

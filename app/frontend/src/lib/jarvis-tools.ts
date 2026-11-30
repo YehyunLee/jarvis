@@ -40,12 +40,28 @@ export type JarvisToolName =
   | "announce"
   | "clear_windows"
   | "set_hud"
+  | "set_site"
+  | "get_site"
   | "code_act";
 
 export type JarvisToolCall = {
   id: string;
   name: string;
   args: Record<string, unknown>;
+};
+
+/**
+ * code_act — the agent's ONE tool. It carries only what's wanted, in plain
+ * words; the backend runs it as a subagent process that decides what to do.
+ */
+export const CODE_ACT_DESCRIPTION =
+  "Your one tool. Whenever they want something done, shown, changed, remembered, corrected, looked up or worked out — " +
+  "or you need to check something (who's here, what was said earlier, how the computer is doing, what you're working on) — " +
+  "pass what they want in plain words as query, with who and what it's about. Background subagents decide how and do it. " +
+  "Quick things come straight back; longer work returns 'working on it' and the result arrives later as a [Task …] message.";
+
+export const CODE_ACT_PROPERTIES = {
+  query: { type: "string", description: "what they want, in plain words (who and what it's about)" },
 };
 
 function scene(): JarvisSceneAPI | undefined {
@@ -68,185 +84,93 @@ async function postWorldTool(name: string, args: Record<string, unknown>) {
   }
 }
 
+/** Voice-tool args (flat, model-friendly) → backend site patch */
+function toSitePatch(args: Record<string, unknown>): Record<string, unknown> {
+  const patch: Record<string, unknown> = {};
+  for (const k of ["page", "rail_open", "hud", "panels", "reset_panels", "caption"]) {
+    if (args[k] !== undefined) patch[k] = args[k];
+  }
+  if (args.widget_visible === false || args.widget_visible === "false") {
+    patch.widget = { visible: false };
+  }
+  const settings: Record<string, unknown> = {};
+  if (args.layout_mode !== undefined) settings.layout_mode = args.layout_mode;
+  if (args.text_scale !== undefined) settings.text_scale = Number(args.text_scale);
+  if (Object.keys(settings).length) patch.settings = settings;
+  return patch;
+}
+
+/** set_site — the backend applies it and pushes the new screen to every display */
+async function setSiteViaBackend(args: Record<string, unknown>) {
+  try {
+    const res = await fetch("/tool", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ entity_id: AGENT_ENTITY, name: "set_site", args: toSitePatch(args) }),
+    });
+    const data = await res.json();
+    if (!res.ok) return { success: false, detail: data?.error || `HTTP ${res.status}` };
+    const on = Object.entries(data.hud || {})
+      .filter(([, v]) => v)
+      .map(([k]) => k);
+    return {
+      success: true,
+      detail: `${data.changed ? "Done" : "Already like that"}. Page: ${data.ui?.page}. Panels open: ${on.join(", ") || "none"}.`,
+    };
+  } catch (err) {
+    return { success: false, detail: err instanceof Error ? err.message : "backend unreachable" };
+  }
+}
+
+/** get_site — a compact description of the screen for the model */
+async function readSiteFromBackend() {
+  try {
+    const res = await fetch("/site");
+    const site = await res.json();
+    const t = site.telemetry || {};
+    const summary = {
+      page: site.ui?.page,
+      panels_open: Object.entries(site.hud || {})
+        .filter(([, v]) => v)
+        .map(([k]) => k),
+      caption: site.ui?.caption?.visible ? site.ui.caption.text : null,
+      widget: site.ui?.widget?.visible ? site.ui.widget.title : null,
+      layout: site.ui?.settings,
+      // who is in view — decided by the backend face identity
+      people_in_view: (t.faces || []).map((f: { identity: string; pending?: boolean }) =>
+        f.pending ? "unidentified face" : f.identity
+      ),
+      expression: t.biometrics?.expression ?? null,
+      detections: (t.detections?.boxes || [])
+        .slice(0, 6)
+        .map((b: { label: string; score: number }) => `${b.label} ${Math.round(b.score * 100)}%`),
+      floating_windows: (site.windows || []).map((w: { title?: string }) => w.title).filter(Boolean),
+    };
+    return { success: true, detail: JSON.stringify(summary) };
+  } catch (err) {
+    return { success: false, detail: err instanceof Error ? err.message : "backend unreachable" };
+  }
+}
+
 /** OpenAI Realtime / JSON-schema style tool list */
+/** The agent has one tool: code_act (a subagent decides what to do) */
 export const OPENAI_JARVIS_TOOLS = [
   {
     type: "function" as const,
-    name: "render_html_file",
-    description:
-      "Display a complete HTML document as a spatial AR panel in front of the user.",
-    parameters: {
-      type: "object",
-      properties: {
-        html_file: {
-          type: "string",
-          description: "Full HTML document including html/head/body.",
-        },
-        title: { type: "string", description: "Short panel title" },
-        panel: {
-          type: "string",
-          description: "Optional preset: weather | news | stats | help | calendar",
-        },
-      },
-      required: ["html_file"],
-    },
-  },
-  {
-    type: "function" as const,
-    name: "layout_windows",
-    description: "Arrange all panels: arc, ring, or leave free.",
-    parameters: {
-      type: "object",
-      properties: {
-        mode: { type: "string", enum: ["arc", "ring", "free"] },
-        radius: { type: "number" },
-      },
-    },
-  },
-  {
-    type: "function" as const,
-    name: "announce",
-    description: "Show a large on-screen announcement to the user.",
-    parameters: {
-      type: "object",
-      properties: { message: { type: "string" } },
-      required: ["message"],
-    },
-  },
-  {
-    type: "function" as const,
-    name: "clear_windows",
-    description: "Clear all AR panels from the scene.",
-    parameters: { type: "object", properties: {} },
-  },
-  {
-    type: "function" as const,
-    name: "set_hud",
-    description:
-      "Show or hide HUD chrome. Everything is OFF by default. Only enable panels/logs when the user asks. Pass clear:true to hide all chrome and all log windows.",
-    parameters: {
-      type: "object",
-      properties: {
-        clear: { type: "boolean" },
-        reticle: {
-          type: "boolean",
-          description: "Deprecated — use boxes for vision overlays",
-        },
-        boxes: {
-          type: "boolean",
-          description:
-            "Show YOLO / face detection boxes on the ego camera. Off by default — enable when user asks to show boxes.",
-        },
-        focus_x: {
-          type: "number",
-          description: "AI focus X as % of view (0=left, 100=right)",
-        },
-        focus_y: {
-          type: "number",
-          description: "AI focus Y as % of view (0=top, 100=bottom)",
-        },
-        focus_label: {
-          type: "string",
-          description: "Short label under the crosshair (e.g. TARGET, FACE)",
-        },
-        minimap: { type: "boolean", description: "Ego camera PIP" },
-        perception: { type: "boolean" },
-        acquisition: {
-          type: "boolean",
-          description:
-            "T-800 Terminator acquisition display (wireframe + target analysis). Off by default — only when user asks.",
-        },
-        biometrics: { type: "boolean", description: "Face / pose lock card" },
-        gauges: { type: "boolean", description: "Depth / bio side rails" },
-        sensor: { type: "boolean" },
-        agent_log: { type: "boolean", description: "System / tool evidence log" },
-        voice_log: { type: "boolean", description: "Legacy — voice lines live in Logs page" },
-        emotion_log: {
-          type: "boolean",
-          description: "Facial / expression evidence log",
-        },
-        tone_log: {
-          type: "boolean",
-          description: "Voice tone / affect recognition log",
-        },
-        threat: {
-          type: "boolean",
-          description: "Red Terminator threat wash — use only for real threats",
-        },
-      },
-    },
-  },
-  {
-    type: "function" as const,
     name: "code_act",
-    description:
-      "On-command only. Measure host CPU/memory/system, write a HUD widget as HTML code, mount it top-left, speak the summary. Never invent numbers. Do not also render_html_file for the same request.",
-    parameters: {
-      type: "object",
-      properties: {
-        query: {
-          type: "string",
-          description: 'What to measure, e.g. "cpu usage", "memory", "system stats"',
-        },
-      },
-      required: ["query"],
-    },
+    description: CODE_ACT_DESCRIPTION,
+    parameters: { type: "object", properties: CODE_ACT_PROPERTIES, required: ["query"] },
   },
 ];
 
 /** ElevenLabs client tool handlers (names must match agent config when private) */
 export function buildElevenLabsClientTools() {
   return {
-    render_html_file: async (params: {
-      html_file?: string;
-      title?: string;
-      panel?: string;
-      widget_key?: string;
-    }) => {
-      await executeJarvisTool({
-        id: `el-${Date.now()}`,
-        name: "render_html_file",
-        args: params as Record<string, unknown>,
-      });
-      return "Panel rendered (deduped by kind)";
-    },
-    layout_windows: async (params: { mode?: string; radius?: number }) => {
-      await executeJarvisTool({
-        id: `el-${Date.now()}`,
-        name: "layout_windows",
-        args: params as Record<string, unknown>,
-      });
-      return "Layout applied";
-    },
-    announce: async (params: { message?: string }) => {
-      await executeJarvisTool({
-        id: `el-${Date.now()}`,
-        name: "announce",
-        args: params as Record<string, unknown>,
-      });
-      return "Announced";
-    },
-    clear_windows: async () => {
-      await executeJarvisTool({
-        id: `el-${Date.now()}`,
-        name: "clear_windows",
-        args: {},
-      });
-      return "Cleared";
-    },
-    set_hud: async (params: Record<string, unknown>) => {
-      await executeJarvisTool({
-        id: `el-${Date.now()}`,
-        name: "set_hud",
-        args: params,
-      });
-      return "HUD updated";
-    },
     code_act: async (params: { query?: string }) => {
       const result = await executeJarvisTool({
         id: `el-${Date.now()}`,
         name: "code_act",
-        args: params as Record<string, unknown>,
+        args: { query: String(params?.query || "") },
       });
       return result.detail || (result.success ? "Done" : "Failed");
     },
@@ -272,6 +196,12 @@ export async function executeJarvisTool(
       return { success: false, detail: "throttled" };
     }
     hudAgentLog(`TOOL ${call.name}`, "tool");
+    if (call.name === "set_site") {
+      return await setSiteViaBackend(args);
+    }
+    if (call.name === "get_site") {
+      return await readSiteFromBackend();
+    }
     if (call.name === "render_html_file") {
       const html = sanitizeAgentHtml(String(args.html_file || ""));
       const title =
@@ -329,13 +259,18 @@ export async function executeJarvisTool(
       return { success: true };
     }
     if (call.name === "code_act") {
-      const query = String(args.query || args.intent || args.action || "system");
+      const query = String(args.query || args.intent || "");
       const res = await fetch("/host/code_act", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query }),
+        body: JSON.stringify({ ...args, query, by_entity: AGENT_ENTITY }),
       });
       const data = await res.json().catch(() => ({}));
+      // Vision / memory actions: backend did the work; relay its sentence
+      if (data?.kind && data.kind !== "metrics") {
+        hudAgentLog(`CODE_ACT ${String(data.action || "?").toUpperCase()} · ${String(data.detail || "").slice(0, 90)}`, data.ok ? "tool" : "warn");
+        return { success: Boolean(data.ok), detail: String(data.detail || "done") };
+      }
       if (!res.ok || !data?.ok) {
         const err = data?.error || `code_act HTTP ${res.status}`;
         hudAgentLog(`CODE_ACT FAIL ${err}`, "warn");
@@ -389,6 +324,7 @@ export async function executeJarvisTool(
         lines,
         processes,
         html,
+        height: 0, // default size — don't inherit a person card's height
         speech: String(data.speech || ""),
       });
       const speech = String(data.speech || `${title} ready`);

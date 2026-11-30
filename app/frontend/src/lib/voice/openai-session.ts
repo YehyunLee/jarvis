@@ -2,7 +2,7 @@ import { EventEmitter } from "eventemitter3";
 import { OPENAI_JARVIS_TOOLS } from "../jarvis-tools";
 import { agentCaptionTag, getAgentSystemPrompt } from "../agent-soul";
 import { hudToneLog, hudVoiceLog, setSpeechCaption } from "../hud-bus";
-import { getWakeInstruction } from "./wake-greeting";
+import { getWakeInstruction, wakeAnswerModeActive } from "./wake-greeting";
 import type { CreateSessionOpts, VoiceSession } from "./types";
 
 function voiceWsUrl() {
@@ -20,6 +20,12 @@ export function createOpenAISession(opts: CreateSessionOpts): VoiceSession {
   let ws: WebSocket | null = null;
   let ready = false;
   let liveCaption = "";
+  const seenCalls = new Set<string>(); // both function-call events fire for one call
+  const emitToolCall = (id: string, name: string, args: Record<string, unknown>) => {
+    if (seenCalls.has(id)) return;
+    seenCalls.add(id);
+    bus.emit("toolcall", { id, name, args });
+  };
 
   const send = (obj: unknown) => {
     if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
@@ -71,17 +77,21 @@ export function createOpenAISession(opts: CreateSessionOpts): VoiceSession {
           }
 
           if (msg.type === "proxy.ready") {
+            // Woken with a request → no hello; the request comes as the first turn
+            const answering = wakeAnswerModeActive();
             // Configure session (support both legacy + nested audio shapes)
             send({
               type: "session.update",
               session: {
                 modalities: ["audio", "text"],
-                instructions: getAgentSystemPrompt(),
+                instructions: getAgentSystemPrompt(undefined, "openai"),
                 voice: "alloy",
                 input_audio_format: "pcm16",
                 output_audio_format: "pcm16",
                 input_audio_transcription: { model: "whisper-1" },
-                turn_detection: { type: "server_vad" },
+                // The backend routes turns (sendText); OpenAI never hears the mic,
+                // so it can't respond to speech that wasn't for Mekkana.
+                turn_detection: null,
                 tools: OPENAI_JARVIS_TOOLS,
                 tool_choice: "auto",
               },
@@ -90,13 +100,15 @@ export function createOpenAISession(opts: CreateSessionOpts): VoiceSession {
             window.clearTimeout(timer);
             bus.emit("open");
             // Siri-style wake acknowledgment
-            send({
-              type: "response.create",
-              response: {
-                modalities: ["audio", "text"],
-                instructions: getWakeInstruction(),
-              },
-            });
+            if (!answering) {
+              send({
+                type: "response.create",
+                response: {
+                  modalities: ["audio", "text"],
+                  instructions: getWakeInstruction(),
+                },
+              });
+            }
             resolve();
             return;
           }
@@ -112,7 +124,10 @@ export function createOpenAISession(opts: CreateSessionOpts): VoiceSession {
             msg.type === "conversation.item.input_audio_transcription.completed"
           ) {
             const text = String(msg.transcript || "").trim();
-            if (text) hudVoiceLog(`YOU · ${text.slice(0, 120)}`);
+            if (text) {
+              hudVoiceLog(`YOU · ${text.slice(0, 120)}`);
+              bus.emit("transcript", text);
+            }
             return;
           }
 
@@ -123,7 +138,8 @@ export function createOpenAISession(opts: CreateSessionOpts): VoiceSession {
             const chunk = String(msg.delta || "");
             if (chunk) {
               liveCaption = `${liveCaption}${chunk}`.trim();
-              if (liveCaption) setSpeechCaption(liveCaption, { holdMs: 3500 });
+              // stays up while speaking; VoiceAgentContext clears it when playback ends
+              if (liveCaption) setSpeechCaption(liveCaption, { holdMs: 60000 });
             }
             return;
           }
@@ -136,7 +152,7 @@ export function createOpenAISession(opts: CreateSessionOpts): VoiceSession {
             liveCaption = "";
             if (text) {
               hudVoiceLog(`${agentCaptionTag()} · ${text.slice(0, 160)}`, "sys");
-              setSpeechCaption(text);
+              setSpeechCaption(text, { holdMs: 60000 });
             }
             return;
           }
@@ -177,11 +193,7 @@ export function createOpenAISession(opts: CreateSessionOpts): VoiceSession {
             } catch {
               /* ignore */
             }
-            bus.emit("toolcall", {
-              id: msg.call_id || `oai-${Date.now()}`,
-              name: msg.name || "",
-              args,
-            });
+            emitToolCall(msg.call_id || `oai-${Date.now()}`, msg.name || "", args);
             return;
           }
 
@@ -196,11 +208,7 @@ export function createOpenAISession(opts: CreateSessionOpts): VoiceSession {
             } catch {
               /* ignore */
             }
-            bus.emit("toolcall", {
-              id: msg.item.call_id || msg.item.id || `oai-${Date.now()}`,
-              name: msg.item.name || "",
-              args,
-            });
+            emitToolCall(msg.item.call_id || msg.item.id || `oai-${Date.now()}`, msg.item.name || "", args);
           }
         };
       });
@@ -215,9 +223,8 @@ export function createOpenAISession(opts: CreateSessionOpts): VoiceSession {
       ws = null;
       bus.emit("close");
     },
-    sendPcmBase64(data: string) {
-      if (!ready) return;
-      send({ type: "input_audio_buffer.append", audio: data });
+    sendPcmBase64() {
+      /* mic goes to the backend's turn router, never straight to OpenAI */
     },
     sendText(text: string) {
       send({
@@ -229,6 +236,14 @@ export function createOpenAISession(opts: CreateSessionOpts): VoiceSession {
         },
       });
       send({ type: "response.create" });
+    },
+    sendContext(text: string) {
+      if (!ready) return;
+      // System note in the conversation — no response.create, so it won't speak
+      send({
+        type: "conversation.item.create",
+        item: { type: "message", role: "system", content: [{ type: "input_text", text }] },
+      });
     },
     sendToolResult(callId, _name, result) {
       send({

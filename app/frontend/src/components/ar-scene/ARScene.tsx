@@ -401,7 +401,23 @@ export interface JarvisSceneAPI {
   listWindows: () => string[];
   getViewMode: () => JarvisViewMode;
   setAimVisible: (visible: boolean) => { visible: boolean };
+  /** Sensing: camera pose + 3D panel positions (reported to the backend) */
+  getSpatial: () => SpatialSnapshot;
+  /** Backend-decided placement: put a panel at a world position, facing the viewer */
+  placeWindow: (id: string, position: { x: number; y: number; z: number }) => { ok: boolean };
 }
+
+export type Vec3 = { x: number; y: number; z: number };
+export type SpatialSnapshot = {
+  view: { pos: Vec3; fwd: Vec3; up: Vec3 } | null;
+  panels: Array<{ id: string; title: string; key: string | null; pos: Vec3 }>;
+};
+
+const r3 = (v: { x: number; y: number; z: number }): Vec3 => ({
+  x: Math.round(v.x * 1000) / 1000,
+  y: Math.round(v.y * 1000) / 1000,
+  z: Math.round(v.z * 1000) / 1000,
+});
 
 export interface ARSceneHandles {
   createHTMLWindow: (htmlContent: string, options?: any) => Promise<void>;
@@ -1369,6 +1385,47 @@ const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
       listWindows: () => windowsRef.current.map((w) => w.id),
       getViewMode: () => viewModeRef.current,
       setAimVisible,
+      getSpatial: () => {
+        const cam = getActiveCamera();
+        let view: SpatialSnapshot["view"] = null;
+        if (cam) {
+          const pos = new THREE.Vector3();
+          const fwd = new THREE.Vector3();
+          const q = new THREE.Quaternion();
+          cam.getWorldPosition(pos);
+          cam.getWorldDirection(fwd);
+          cam.getWorldQuaternion(q);
+          const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
+          view = { pos: r3(pos), fwd: r3(fwd), up: r3(up) };
+        }
+        return {
+          view,
+          panels: windowsRef.current.map((w) => ({
+            id: w.id,
+            title: w.title,
+            key: w.widgetKey,
+            pos: r3(w.group.position),
+          })),
+        };
+      },
+      placeWindow: (id, p) => {
+        const win = windowsRef.current.find((w) => w.id === id);
+        if (!win) return { ok: false };
+        const pos = new THREE.Vector3(p.x, p.y, p.z);
+        const camPos = new THREE.Vector3(0, 0, 5);
+        getActiveCamera()?.getWorldPosition(camPos);
+        const normal = camPos.clone().sub(pos);
+        normal.y = 0;
+        if (normal.lengthSq() < 1e-6) normal.set(0, 0, 1);
+        applyPanelPose(win, pos, normal);
+        layoutStateRef.current.mode = "free";
+        agentWSClient.sendStateUpdate("window_moved", {
+          window_id: id,
+          world_position: r3(pos),
+          layout: "free",
+        });
+        return { ok: true };
+      },
     };
 
     (window as any).createARHTMLWindow = createARHTMLWindow;

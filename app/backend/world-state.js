@@ -7,6 +7,13 @@
 
 const fs = require("fs");
 const path = require("path");
+const {
+  defaultUi,
+  defaultTelemetry,
+  applyHudPatch,
+  applyUiPatch,
+  applyTelemetry,
+} = require("./site-ui");
 
 const DATA_DIR = path.join(__dirname, "data");
 const STATE_PATH = path.join(DATA_DIR, "world_state.json");
@@ -46,6 +53,8 @@ function emptyState() {
     anchors: [],
     /** Agent-owned HUD chrome — frontend mirrors this */
     hud: defaultHud(),
+    /** Everything else on screen — page, panels, orb, caption, widget, settings */
+    ui: defaultUi(),
     session_active: false,
     platform: null,
     last_updated: 0,
@@ -56,6 +65,8 @@ function emptyState() {
 class WorldState {
   constructor() {
     this.state = emptyState();
+    /** What the display is sensing — memory only, never persisted */
+    this.telemetry = defaultTelemetry();
     this.load();
   }
 
@@ -83,32 +94,56 @@ class WorldState {
    */
   setHud(patch = {}, byEntity) {
     if (!this.state.hud) this.state.hud = defaultHud();
-    if (patch.clear === true) {
-      this.state.hud = defaultHud();
-      if (patch.agent_log === false) this.state.hud.agent_log = false;
-    } else {
-      const keys = [
-        "reticle",
-        "boxes",
-        "minimap",
-        "perception",
-        "acquisition",
-        "biometrics",
-        "gauges",
-        "sensor",
-        "agent_log",
-        "voice_log",
-        "emotion_log",
-        "tone_log",
-        "threat",
-      ];
-      for (const k of keys) {
-        if (typeof patch[k] === "boolean") this.state.hud[k] = patch[k];
-      }
-    }
+    this.state.hud = applyHudPatch(this.state.hud, patch);
     this.touch("set_hud", byEntity);
     this.save();
     return { ...this.state.hud };
+  }
+
+  /**
+   * Change what the screen shows. `patch` may include `hud` (flags) plus any
+   * ui field: page, rail_open, panels, reset_panels, orb, caption, widget, settings.
+   * Returns true when anything changed.
+   */
+  patchSite(patch = {}, byEntity) {
+    let changed = false;
+    if (patch.hud && typeof patch.hud === "object") {
+      const before = JSON.stringify(this.state.hud);
+      this.state.hud = applyHudPatch(this.state.hud || defaultHud(), patch.hud);
+      changed = JSON.stringify(this.state.hud) !== before;
+    }
+    const { ui, changed: uiChanged } = applyUiPatch(this.state.ui, patch);
+    if (uiChanged) this.state.ui = ui;
+    changed = changed || uiChanged;
+    if (changed) {
+      this.touch("set_site", byEntity);
+      this.save();
+    }
+    return changed;
+  }
+
+  getUi() {
+    return this.state.ui;
+  }
+
+  setTelemetry(data, byEntity) {
+    this.telemetry = applyTelemetry(this.telemetry, data);
+    this.telemetry.by_entity = byEntity || null;
+  }
+
+  /** Full screen picture for agents: what is shown + what the display senses */
+  site() {
+    return {
+      hud: this.state.hud,
+      ui: this.state.ui,
+      telemetry: this.telemetry,
+      windows: this.state.windows,
+      session_active: this.state.session_active,
+      platform: this.state.platform,
+      displays_online: this.state.entities.filter((e) => e.kind === "user" && e.online).length,
+      last_mutation: this.state.last_mutation,
+      last_updated: this.state.last_updated,
+    };
   }
 
   getHud() {
@@ -133,6 +168,7 @@ class WorldState {
       if (!fs.existsSync(STATE_PATH)) return;
       const raw = JSON.parse(fs.readFileSync(STATE_PATH, "utf8"));
       this.state = { ...emptyState(), ...raw };
+      this.state.ui = applyUiPatch({ ...defaultUi(), ...(raw.ui || {}) }, {}).ui;
       if (!Array.isArray(this.state.entities)) this.state.entities = [];
       if (!this.state.hud || typeof this.state.hud !== "object") {
         this.state.hud = defaultHud();

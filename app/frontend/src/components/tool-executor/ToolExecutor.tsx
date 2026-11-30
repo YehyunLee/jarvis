@@ -17,9 +17,13 @@ import {
   setHudChrome,
   setHudFocus,
   type HudChrome,
+  withRemote,
+  requestStandby,
+  requestWake,
 } from "../../lib/hud-bus";
 import type { JarvisSceneAPI, JarvisViewMode } from "../ar-scene/ARScene";
 import { executeJarvisTool } from "../../lib/jarvis-tools";
+import { startSiteSync } from "../../lib/site-sync";
 
 function applyHudFromArgs(
   args: Record<string, unknown>,
@@ -334,13 +338,38 @@ async function runTool(toolCall: ToolCall): Promise<void> {
       reply(id, true, result);
       return;
     }
+    case "wake": {
+      // Backend decided to wake and chose the greeting; the display just opens the session
+      requestWake({
+        source: String(args.source || "backend"),
+        greeting: typeof args.greeting === "string" ? args.greeting : undefined,
+        utterance: typeof args.utterance === "string" ? args.utterance : null,
+        person: (args.person as { uid: string; name: string | null } | null) ?? null,
+        via: (args.via as string | null) ?? null,
+      });
+      reply(id, true, { waking: true });
+      return;
+    }
+    case "standby": {
+      // Backend decided: end the voice session, back to wake-word standby
+      requestStandby(String(args.reason || "agent"));
+      reply(id, true, { standby: true });
+      return;
+    }
+    case "place_window": {
+      // Backend decided where; the display just puts it there
+      const pos = args.position as { x: number; y: number; z: number } | undefined;
+      const ok = !!pos && requireScene().placeWindow(String(args.window_id || ""), pos).ok;
+      reply(id, ok, ok ? { placed: args.window_id } : undefined, ok ? undefined : "panel not found");
+      return;
+    }
     case "list_windows": {
       reply(id, true, { windows: requireScene().listWindows() });
       return;
     }
     case "set_hud": {
-      // Backend AI owns visibility — no scene required
-      const hud = applyHudFromArgs(args as Record<string, unknown>);
+      // Backend already applied this; render it locally without echoing back
+      const hud = withRemote(() => applyHudFromArgs(args as Record<string, unknown>));
       reply(id, true, { hud });
       return;
     }
@@ -369,18 +398,12 @@ export function ToolExecutor({ onToolCall }: ToolExecutorProps) {
       connectedRef.current = false;
     });
 
-    // Mirror backend world.hud → local chrome (agent is source of truth).
-    // Ignore empty/stale mirrors that would spam-open panels on connect.
-    const offWorld = agentWSClient.onWorldState((state) => {
-      const hud = (state as { hud?: Record<string, unknown> })?.hud;
-      if (!hud || typeof hud !== "object") return;
-      const keys = Object.keys(hud);
-      if (!keys.length) return;
-      applyHudFromArgs(hud, { silent: true });
-    });
+    // Backend owns the screen: render its site_state, report local intents up,
+    // stream telemetry. (Replaces the old hud-only world_state mirror.)
+    const stopSync = startSiteSync();
 
     return () => {
-      offWorld();
+      stopSync();
       agentWSClient.disconnect();
       connectedRef.current = false;
     };

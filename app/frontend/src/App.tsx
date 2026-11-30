@@ -22,6 +22,7 @@ import {
   getHudChrome,
   hudAgentLog,
   setHudChrome,
+  updateGauges,
   updateSensor,
 } from "./lib/hud-bus";
 import {
@@ -272,24 +273,42 @@ function ActiveHUD({
         { id: "NO SUBJ", score: "0.00", active: false },
       ];
     }
+    // only what the recogniser actually reported — no invented runners-up
     return [
       {
         id: biometrics.faceId,
-        score: (biometrics.confidence ?? 0.72).toFixed(2),
+        score: biometrics.confidence != null ? biometrics.confidence.toFixed(2) : "—",
         active: true,
       },
-      {
-        id: "SUBJ-ALT",
-        score: Math.max(0.1, (biometrics.confidence ?? 0.72) - 0.18).toFixed(2),
-        active: false,
-      },
-      {
-        id: biometrics.pose !== "—" ? biometrics.pose : "POSE?",
-        score: Math.max(0.05, (biometrics.confidence ?? 0.5) - 0.3).toFixed(2),
-        active: false,
-      },
     ];
-  }, [biometrics.faces, biometrics.faceId, biometrics.confidence, biometrics.pose]);
+  }, [biometrics.faces, biometrics.faceId, biometrics.confidence]);
+
+  // Side rails = this machine's real memory / CPU, polled only while they're shown
+  useEffect(() => {
+    if (!chrome.gauges) return;
+    let alive = true;
+    const poll = async () => {
+      try {
+        const r = await fetch("/host/metrics").then((x) => x.json());
+        const m = r?.metrics;
+        if (!alive || !m) return;
+        updateGauges({
+          memPct: 100 - m.memory.percent, // rail runs top → bottom; marker high = busy
+          cpuPct: 100 - m.cpu.percent,
+          memLabel: `MEM ${Math.round(m.memory.percent)}%`,
+          cpuLabel: `CPU ${Math.round(m.cpu.percent)}%`,
+        });
+      } catch {
+        if (alive) updateGauges({ memLabel: "MEM —", cpuLabel: "CPU —" });
+      }
+    };
+    void poll();
+    const id = setInterval(poll, 4000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [chrome.gauges]);
 
   // Face detector → crosshair only (no mesh overlay)
   useEffect(() => {
@@ -334,9 +353,8 @@ function ActiveHUD({
   useEffect(() => {
     updateSensor(
       {
-        sensor: chrome.minimap ? "RGB-D · PIP" : "RGB-D",
+        sensor: chrome.minimap ? "RGB · PIP" : "RGB",
         keys: hasCredentials ? "ARMED" : "NEED",
-        operator: "HITL",
       },
       { surface: false }
     );
@@ -390,10 +408,6 @@ function ActiveHUD({
               <strong>{perception.pipeline}</strong>
             </div>
             <div className="ph-row">
-              <span>FOV</span>
-              <strong>{perception.fov}</strong>
-            </div>
-            <div className="ph-row">
               <span>FPS</span>
               <strong>{perception.fps || "—"}</strong>
             </div>
@@ -412,10 +426,6 @@ function ActiveHUD({
             <div className="ph-row">
               <span>POSE</span>
               <strong>{perception.pose}</strong>
-            </div>
-            <div className="ph-row">
-              <span>HITL</span>
-              <strong>{perception.hitl}</strong>
             </div>
           </div>
         </HudDraggable>
@@ -454,7 +464,6 @@ function ActiveHUD({
             sizeNote={acquisition.sizeNote}
             fitProb={acquisition.fitProb}
             priority={acquisition.priority}
-            defense={acquisition.defense}
             match={acquisition.match}
             candidates={candidates}
           />
@@ -475,13 +484,8 @@ function ActiveHUD({
               {ticks.map((t) => (
                 <span key={t} className="tick" style={{ top: `${t}%` }} />
               ))}
-              <span className="marker" style={{ top: `${gauges.depthPct}%` }} />
-              <div className="layers">
-                <span>NEAR</span>
-                <span>MID</span>
-                <span>FAR</span>
-              </div>
-              <span className="readout">{gauges.depthLabel}</span>
+              {gauges.updatedAt > 0 && <span className="marker" style={{ top: `${gauges.memPct}%` }} />}
+              <span className="readout">{gauges.memLabel}</span>
             </div>
           </HudDraggable>
           <HudDraggable id="gauge-right" defaultPos={{ x: 92, y: 28 }}>
@@ -490,8 +494,8 @@ function ActiveHUD({
               {ticks.map((t) => (
                 <span key={t} className="tick" style={{ top: `${t}%` }} />
               ))}
-              <span className="marker" style={{ top: `${gauges.loadPct}%` }} />
-              <span className="readout">{gauges.loadLabel}</span>
+              {gauges.updatedAt > 0 && <span className="marker" style={{ top: `${gauges.cpuPct}%` }} />}
+              <span className="readout">{gauges.cpuLabel}</span>
             </div>
           </HudDraggable>
         </>
@@ -508,9 +512,6 @@ function ActiveHUD({
           <div className="jarvis-hud-feed show">
             <div>
               SENSOR <strong>{sensor.sensor}</strong>
-            </div>
-            <div>
-              OPERATOR <strong>{sensor.operator}</strong>
             </div>
             <div>
               KEYS <strong>{sensor.keys}</strong>
