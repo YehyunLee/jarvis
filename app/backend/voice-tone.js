@@ -9,7 +9,7 @@
 
 const WebSocket = require("ws");
 
-const VISION_HTTP = process.env.JARVIS_VISION_HTTP || "http://127.0.0.1:8010";
+const { modelFetch } = require("./model-pipe"); // Python models over private pipes
 const SAMPLE_RATE = 16000;
 const CLIP_SECONDS = 2.5;
 const CLIP_BYTES = SAMPLE_RATE * 2 * CLIP_SECONDS;
@@ -27,7 +27,7 @@ function rmsOf(buf) {
 }
 
 async function analyze(clip) {
-  const res = await fetch(`${VISION_HTTP}/voice/analyze`, {
+  const res = await modelFetch("/voice/analyze", {
     method: "POST",
     headers: { "Content-Type": "application/octet-stream" },
     body: clip,

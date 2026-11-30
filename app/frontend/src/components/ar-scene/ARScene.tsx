@@ -6,6 +6,7 @@ import './ar-scene.scss';
 import { useWebcam } from '../../hooks/use-webcam';
 import { agentWSClient } from '../../lib/agent-ws-client';
 import { sanitizeAgentHtml } from '../../lib/agent-guard';
+import { agentCaptionTag } from "../../lib/agent-soul";
 
 // Constants from ar.js
 const CONFIG = {
@@ -1352,7 +1353,7 @@ const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
         .fallback{padding:24px;font-size:calc(1.25rem * var(--jarvis-text-scale, 1.2));line-height:1.5;}
         a{color:#00ffea;font-size:1.1em;}
       </style></head><body>
-        <div class="bar">JARVIS Browser · <strong>${label.replace(/</g, "&lt;")}</strong></div>
+        <div class="bar">${agentCaptionTag()} Browser · <strong>${label.replace(/</g, "&lt;")}</strong></div>
         <iframe src="${href.replace(/"/g, "")}" title="${label.replace(/"/g, "")}"></iframe>
         <div class="fallback">If the page is blank, the site blocks embedding.
           Open: <a href="${href.replace(/"/g, "")}" target="_blank" rel="noopener">${href.replace(/</g, "&lt;")}</a>

@@ -20,7 +20,7 @@ const crypto = require("crypto");
 const { FaceDB, DATA_DIR } = require("./face-db");
 
 const GALLERY_DIR = path.join(DATA_DIR, "gallery");
-const VISION_HTTP = process.env.JARVIS_VISION_HTTP || "http://127.0.0.1:8010";
+const { modelFetch } = require("./model-pipe"); // Python models over private pipes
 
 // Cosine similarity on unit SFace vectors (OpenCV reference threshold 0.363)
 const MATCH_SIM = 0.4;
@@ -79,7 +79,7 @@ async function requestCrop(jpeg, box) {
   const q = new URLSearchParams({ x1: box.x1, y1: box.y1, x2: box.x2, y2: box.y2 });
   const form = new FormData();
   form.append("file", new Blob([jpeg], { type: "image/jpeg" }), "frame.jpg");
-  const res = await fetch(`${VISION_HTTP}/crop?${q}`, { method: "POST", body: form });
+  const res = await modelFetch(`/crop?${q}`, { method: "POST", body: form });
   if (!res.ok) throw new Error(`crop ${res.status}`);
   return Buffer.from(await res.arrayBuffer());
 }
@@ -88,7 +88,7 @@ async function requestCrop(jpeg, box) {
 async function requestEmbed(jpeg, filename) {
   const form = new FormData();
   form.append("file", new Blob([jpeg]), filename);
-  const res = await fetch(`${VISION_HTTP}/embed`, { method: "POST", body: form });
+  const res = await modelFetch("/embed", { method: "POST", body: form });
   if (!res.ok) throw new Error(`embed ${res.status}`);
   const data = await res.json();
   const best = (data.faces || []).find((f) => Array.isArray(f.embedding));

@@ -149,7 +149,7 @@ export type SpeechCaptionState = {
 
 /** Screen layout owned by the backend (page, ribbon, panel + orb positions, settings) */
 export type UiPos = { x: number; y: number };
-export type ShellPageId = "ar" | "chat" | "logs" | "vision" | "settings";
+export type ShellPageId = "ar" | "chat" | "browser" | "logs" | "vision" | "settings";
 export type UiState = {
   page: ShellPageId;
   railOpen: boolean;

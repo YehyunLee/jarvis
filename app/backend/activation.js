@@ -28,7 +28,7 @@ const infra = require("./infra");
 const BURST = { rms: 0.015, endSilenceMs: 600, minMs: 400, maxMs: 10000, prerollMs: 300 };
 const MAX_QUEUED = 6; // bursts waiting for the transcriber (oldest dropped beyond this)
 
-const VISION_WS_BASE = (process.env.JARVIS_VISION_WS || "ws://127.0.0.1:8010/ws").replace(/\/ws$/, "");
+const { modelSocket } = require("./model-pipe"); // Python models over private pipes
 const RATE = 16000;
 const RING_SECONDS = 4;
 const WAKE_SCORE = 0.5;
@@ -240,7 +240,7 @@ class Activation {
 
   // ── trigger 1: wake word stream (display ⇄ here ⇄ Python) ────
   handleStream(client) {
-    const upstream = new WebSocket(`${VISION_WS_BASE}/wake`);
+    const upstream = modelSocket("/wake");
     let cooldownUntil = 0;
     upstream.on("open", () => {
       this.engine = "openwakeword";

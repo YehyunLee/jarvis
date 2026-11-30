@@ -19,6 +19,7 @@
  */
 
 const fs = require("fs");
+const { agentName } = require("./agent");
 const path = require("path");
 const { HierarchicalNSW } = require("hnswlib-node");
 const infra = require("./infra");
@@ -375,7 +376,8 @@ class MemoryStore {
     if (!lines.length) return null;
     const fmt = (t) => new Date(t * 1000).toLocaleTimeString("en-CA", { hour: "2-digit", minute: "2-digit", hour12: false });
     // her own executions are "action" lines: what she did, not something said
-    const speaker = (l) => (l.topic === "action" || l.topic === "lookup" ? "Mekkana (did)" : this.nameOf(l.uid) || "Someone");
+    const me = agentName();
+    const speaker = (l) => (l.topic === "action" || l.topic === "lookup" ? `${me} (did)` : this.nameOf(l.uid) || "Someone");
     const transcript = lines.map((l) => `[${fmt(l.t)}] ${speaker(l)}: ${l.text}`).join("\n");
     const known = [...this.faces.people.values()].filter((p) => p.name).map((p) => `${p.name}${p.style ? ` (${p.style})` : ""}`);
 
@@ -386,9 +388,9 @@ class MemoryStore {
           "You turn overheard household conversation into a clean memory, like a thoughtful person remembering their day. " +
           "Write in the third person, past tense, in the order things happened, using people's names. Never assume anyone's gender: use names, or 'they' if a pronoun is needed. Be faithful: only what was said, no guesses. " +
           "Speech-to-text may contain small errors; fix obvious ones silently. Ignore filler and noise. " +
-          "Lines from 'Mekkana (did)' are things the assistant herself did (looked something up, checked the computer, saved a memory) with the result — include them as part of what happened.",
+          `Lines from '${me} (did)' are things the assistant (${me}) did (looked something up, checked the computer, saved a memory) with the result — include them as part of what happened.`,
         user:
-          `People in this home: ${known.join(", ") || "unknown"}. The assistant herself is Mekkana.\n` +
+          `People in this home: ${known.join(", ") || "unknown"}. The assistant is ${me}.\n` +
           `Date: ${new Date(lines[0].t * 1000).toDateString()}\n\nTranscript:\n${transcript}\n\n` +
           'Return JSON: {"title": short title (max 8 words), "narrative": 1-5 sentences telling what happened, ' +
           '"mood": one or two words for the overall mood, "people": [names who took part], ' +
@@ -592,7 +594,7 @@ class MemoryStore {
       return { kind, id, score, when: when(f.t), person: f.person, type: f.kind, text: f.text, when_text: f.when_text };
     }
     const l = this.db.prepare("SELECT * FROM archive WHERE id = ?").get(id);
-    if (l.topic === "action") return { kind: "action", id, score, when: when(l.t), text: l.text.replace(/^Mekkana did /, "") };
+    if (l.topic === "action") return { kind: "action", id, score, when: when(l.t), text: l.text.replace(/^[^"]{1,40} did (?=")/, "") };
     return { kind: "line", id, score, when: when(l.t), who: this.nameOf(l.uid), text: l.text };
   }
 

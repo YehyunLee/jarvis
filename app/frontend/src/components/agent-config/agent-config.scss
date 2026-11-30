@@ -343,3 +343,334 @@
     border-radius: 12px;
   }
 }
+
+/* ── Chrome-style settings ─────────────────────────────────────────────── */
+
+.cs-shell {
+  --cs-bg: #070b12;
+  --cs-card: #0d141d;
+  --cs-line: rgba(0, 255, 247, 0.1);
+  --cs-text: #e8fff9;
+  --cs-dim: rgba(232, 255, 249, 0.6);
+  --cs-accent: #00fff7;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--cs-bg);
+  color: var(--cs-text);
+  font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  font-size: 14px;
+}
+
+.cs-top {
+  flex: none;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--cs-line);
+}
+.cs-brand {
+  width: 220px;
+  font-size: 20px;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+.cs-search {
+  flex: 1;
+  max-width: 680px;
+  margin: 0 auto;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border-radius: 19px;
+  background: rgba(0, 255, 247, 0.06);
+  color: var(--cs-dim);
+  input {
+    flex: 1;
+    min-width: 0;
+    background: none;
+    border: 0;
+    outline: none;
+    color: var(--cs-text);
+    font: inherit;
+  }
+  button {
+    background: none;
+    border: 0;
+    color: inherit;
+    cursor: pointer;
+    display: flex;
+  }
+  &:focus-within {
+    background: rgba(0, 255, 247, 0.1);
+    box-shadow: 0 0 0 1px rgba(0, 255, 247, 0.4);
+  }
+}
+.cs-close {
+  height: 34px;
+  padding: 0 18px;
+  border-radius: 17px;
+  border: 1px solid rgba(0, 255, 247, 0.4);
+  background: none;
+  color: var(--cs-accent);
+  font: inherit;
+  cursor: pointer;
+  &:hover {
+    background: rgba(0, 255, 247, 0.08);
+  }
+}
+
+.cs-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.cs-nav {
+  width: 256px;
+  flex: none;
+  padding: 12px 12px 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+}
+.cs-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 40px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 0 20px 20px 0;
+  background: none;
+  color: var(--cs-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  svg {
+    width: 18px;
+    height: 18px;
+    opacity: 0.75;
+  }
+  &:hover {
+    background: rgba(0, 255, 247, 0.05);
+  }
+  &.active {
+    background: rgba(0, 255, 247, 0.12);
+    color: var(--cs-accent);
+    svg {
+      opacity: 1;
+    }
+  }
+}
+
+.cs-main {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+}
+.cs-column {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 8px 20px 80px;
+}
+.cs-section {
+  scroll-margin-top: 12px;
+}
+.cs-section-title {
+  margin: 24px 0 10px;
+  font-size: 16px;
+  font-weight: 500;
+}
+.cs-card {
+  background: var(--cs-card);
+  border-radius: 8px;
+  border: 1px solid var(--cs-line);
+  overflow: hidden;
+}
+
+.cs-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  padding: 10px 20px;
+  & + & {
+    border-top: 1px solid var(--cs-line);
+  }
+}
+.cs-row-text {
+  flex: 1;
+  min-width: 0;
+}
+.cs-row-title {
+  color: var(--cs-text);
+}
+.cs-row-desc {
+  margin-top: 2px;
+  color: var(--cs-dim);
+  font-size: 13px;
+}
+.cs-row-control {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cs-input {
+  width: 260px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(0, 255, 247, 0.22);
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--cs-text);
+  font: inherit;
+  outline: none;
+  &:focus {
+    border-color: var(--cs-accent);
+  }
+}
+.cs-range {
+  width: 220px;
+  accent-color: var(--cs-accent);
+}
+.cs-btn {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 17px;
+  border: 1px solid rgba(0, 255, 247, 0.35);
+  background: none;
+  color: var(--cs-accent);
+  font: inherit;
+  cursor: pointer;
+  &:hover {
+    background: rgba(0, 255, 247, 0.08);
+  }
+  &--primary {
+    background: var(--cs-accent);
+    color: #02080c;
+    border-color: var(--cs-accent);
+    &:hover {
+      background: #6bfffa;
+    }
+  }
+  &--danger {
+    color: #ff8a8a;
+    border-color: rgba(255, 138, 138, 0.45);
+    &:hover {
+      background: rgba(255, 138, 138, 0.1);
+    }
+  }
+}
+.cs-seg {
+  display: flex;
+  border: 1px solid rgba(0, 255, 247, 0.3);
+  border-radius: 17px;
+  overflow: hidden;
+  button {
+    height: 32px;
+    padding: 0 14px;
+    border: 0;
+    background: none;
+    color: var(--cs-dim);
+    font: inherit;
+    cursor: pointer;
+    & + button {
+      border-left: 1px solid rgba(0, 255, 247, 0.2);
+    }
+    &.on {
+      background: rgba(0, 255, 247, 0.16);
+      color: var(--cs-accent);
+    }
+  }
+}
+.cs-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ff8a8a;
+  &.on {
+    background: #4dffb0;
+    box-shadow: 0 0 8px rgba(77, 255, 176, 0.6);
+  }
+}
+
+/* the Browser section's controls, in the same Chrome style */
+.cs-legacy {
+  padding: 8px 20px 16px;
+  .settings-help {
+    margin: 18px 0 8px;
+    color: var(--cs-dim);
+    font-size: 13px;
+  }
+  .settings-field {
+    padding: 8px 0;
+    border-top: 1px solid var(--cs-line);
+    label {
+      display: block;
+      margin-bottom: 6px;
+    }
+    input {
+      width: 100%;
+      height: 34px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(0, 255, 247, 0.22);
+      background: rgba(0, 0, 0, 0.3);
+      color: var(--cs-text);
+      font: inherit;
+      outline: none;
+      box-sizing: border-box;
+      &:focus {
+        border-color: var(--cs-accent);
+      }
+    }
+  }
+  .settings-chip-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .settings-chip,
+  .settings-primary {
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 16px;
+    border: 1px solid rgba(0, 255, 247, 0.3);
+    background: none;
+    color: var(--cs-accent);
+    font: inherit;
+    cursor: pointer;
+    &:hover:not(:disabled) {
+      background: rgba(0, 255, 247, 0.08);
+    }
+    &.active {
+      background: rgba(0, 255, 247, 0.16);
+    }
+    &:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+  }
+  .settings-primary {
+    margin-top: 8px;
+  }
+}
+
+@media (max-width: 900px) {
+  .cs-nav {
+    width: 64px;
+    span {
+      display: none;
+    }
+  }
+  .cs-brand {
+    width: auto;
+  }
+}

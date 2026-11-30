@@ -25,6 +25,8 @@ const {
 const { createSpatialWidget } = require("./spatial-widgets");
 const { loadPanelData, PANEL_KINDS } = require("./panel-data");
 const { serveFrontend, frontendBuilt } = require("./static");
+// Python models: our own child process over private pipes (no port) — warm up now
+require("./model-pipe").start();
 const { FaceIdentity } = require("./face-identity");
 const { attachVisionGateway } = require("./vision-gateway");
 const { VisualCortex, describePerson } = require("./vision-cortex");
@@ -65,6 +67,12 @@ const mood = new MoodEngine({ faces, cortex, enabled: emotionReading, who: perso
 // Mekkana (→ provider, tokens) or not (→ archive, zero tokens). Same for every provider.
 // Memory: heard lines → consolidated episodes/facts, searchable by vector + ontology + keyword
 const memory = new MemoryStore({ faces, log: (s) => console.log(s), selfTick: false });
+// the agent's own bookmarks (sites that served tasks) — same SQLite file, FTS-indexed
+const { WebBookmarks } = require("./web-bookmarks");
+const webBookmarks = new WebBookmarks(faces.db.db);
+require("./web-agent").useBookmarks(webBookmarks);
+webBookmarks.onChange((list) => require("./desktop-bridge").notify("bookmarks", list));
+setTimeout(() => require("./desktop-bridge").notify("bookmarks", webBookmarks.top()), 1500); // the desktop app's bar on start
 
 // ── AI kernel: the chat agent (init, PID 1) delegates; subagents run as processes ──
 /** Where home is — a site setting she learns by asking (never assumed) */
@@ -145,7 +153,7 @@ function memorizeExecution(p) {
   try {
     // memory lookups are memorized too, but tagged so they never crowd out real answers in search
     const tag = r.action === "search_memory" ? "lookup" : "action";
-    memory.addHeard(null, `Mekkana did "${asked}"${who?.name ? ` for ${who.name}` : ""} → ${did} → ${outcome}`, tag);
+    memory.addHeard(null, `${agentName()} did "${asked}"${who?.name ? ` for ${who.name}` : ""} → ${did} → ${outcome}`, tag);
   } catch (e) {
     console.warn(`[Memory] couldn't memorize task #${p.pid}: ${e.message}`);
   }
@@ -198,7 +206,7 @@ async function planAction(query, signal) {
       "You map one request from a voice assistant to exactly one action from a catalog, with its arguments. " +
       'If the request needs no action at all (just conversation), answer {"action": "none"}.',
     user:
-      `People in the home: ${people || "unknown"}. The assistant is Mekkana.\n` +
+      `People in the home: ${people || "unknown"}. The assistant is ${agentName()}.\n` +
       `Catalog:\n${Object.entries(PLANNABLE).map(([k, v]) => `- ${k}: ${v}`).join("\n")}\n\n` +
       `Request: ${query}\n\nReturn JSON {"action": name, "args": {...}}`,
   });
@@ -340,12 +348,12 @@ function sessionScreen(prev, next) {
 }
 const wakeStream = attachActivation(activation);
 
-const SOUL_PATH = require("path").join(__dirname, "..", "agents", "jarvis.soul.json");
+const { soulPath, agentName } = require("./agent"); // the active agent's file (agents/index.json)
 /** First thing she says after a wake — warm and personal for her person, friendly for others */
 function wakeGreeting(person) {
   let soul = {};
   try {
-    soul = JSON.parse(require("fs").readFileSync(SOUL_PATH, "utf8"));
+    soul = JSON.parse(require("fs").readFileSync(soulPath(), "utf8"));
   } catch {
     /* defaults */
   }
@@ -1140,6 +1148,17 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // the agent's bookmarks (Settings → Browser)
+  if (url.pathname === "/browser/bookmarks") {
+    if (req.method === "GET") return json(res, 200, { bookmarks: webBookmarks.top(100) });
+    if (req.method === "DELETE") {
+      const u = url.searchParams.get("url");
+      if (u) webBookmarks.remove(u);
+      else webBookmarks.db.exec("DELETE FROM web_bookmarks"), webBookmarks.changed();
+      return json(res, 200, { ok: true, bookmarks: webBookmarks.top(100) });
+    }
+  }
+
   if (req.method === "GET" && url.pathname === "/host/metrics") {
     try {
       const metrics = await collectMetrics();
@@ -1577,7 +1596,15 @@ wss.on("connection", (ws) => {
   });
 });
 
-if (require.main === module) {
+// Desktop app: no port — the HUD reaches this same server through virtual
+// connections over the private IPC channel (desktop-bridge.js)
+require("./desktop-bridge").serveInternally(server);
+// Paired phone apps: their one link in (the only network hop — another device)
+const phoneLink = require("./link").startLink(server, require("./desktop-bridge"));
+
+if (require.main === module && process.env.MEKKANA_INTERNAL === "1") {
+  console.log("[World] internal mode — no port; the desktop app connects over its private channel");
+} else if (require.main === module) {
   server.listen(PORT, () => {
     console.log(`[World] HTTP + WebSocket on http://localhost:${PORT}`);
     if (frontendBuilt()) console.log(`[World] App (built frontend) on http://localhost:${PORT}/`);

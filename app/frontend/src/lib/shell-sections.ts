@@ -3,7 +3,7 @@
  * Main screen is always the AR HUD stage; these never replace it.
  */
 
-export type ShellSectionId = "ar" | "chat" | "logs" | "vision" | "settings";
+export type ShellSectionId = "ar" | "chat" | "browser" | "logs" | "vision" | "settings";
 
 export type ShellSection = {
   id: ShellSectionId;
@@ -14,6 +14,8 @@ export type ShellSection = {
   hasPanel: boolean;
   /** Full-screen smart-TV cover (settings) — not a side dock */
   fullscreen?: boolean;
+  /** Only where it can work (the browser needs the desktop app) */
+  available?: () => boolean;
 };
 
 export const SHELL_SECTIONS: ShellSection[] = [
@@ -29,6 +31,14 @@ export const SHELL_SECTIONS: ShellSection[] = [
     hint: "Conversation",
     hasPanel: false,
     fullscreen: true,
+  },
+  {
+    id: "browser",
+    label: "Browser",
+    hint: "Web pages you and the agent browse",
+    hasPanel: false,
+    fullscreen: true,
+    available: () => typeof window !== "undefined" && !!(window as any).mekkanaDesktop?.browser,
   },
   {
     id: "logs",

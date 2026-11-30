@@ -40,7 +40,7 @@ import {
   type UiPos,
 } from "./hud-bus";
 
-const PAGES: ShellPageId[] = ["ar", "chat", "logs", "vision", "settings"];
+const PAGES: ShellPageId[] = ["ar", "chat", "browser", "logs", "vision", "settings"];
 /** A field changed locally is not overwritten by a push older than this */
 const LOCAL_GUARD_MS = 800;
 const TELEMETRY_INTERVAL_MS = 250;

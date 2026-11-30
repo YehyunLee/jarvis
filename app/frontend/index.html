@@ -1,7 +1,11 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <script src="https://launchar.app/sdk/v1?key=PJgXQmJxosuaaA2fgWBU0O2b6G0pl9wj&redirect=true"></script>
+    <!-- launchar: phone-browser AR redirect. Not loaded inside the desktop or phone app (they set window.mekkanaDesktop first) -->
+    <script>
+      if (!window.mekkanaDesktop && location.protocol !== "mekkana:")
+        document.write('<script src="https://launchar.app/sdk/v1?key=PJgXQmJxosuaaA2fgWBU0O2b6G0pl9wj&redirect=true"><\/script>');
+    </script>
     <meta charset="utf-8" />
     <link rel="icon" href="/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />

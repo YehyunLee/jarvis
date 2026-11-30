@@ -14,6 +14,7 @@
  */
 
 const { MemoryStore } = require("../memory-store");
+const { agentName } = require("../agent");
 
 const programs = [
   {
@@ -49,7 +50,7 @@ const programs = [
       const out = await infra.writeJson("subagent_reasoner", {
         signal: ctx.signal,
         system:
-          "You are the background mind of Mekkana, a warm AI companion in a family home. " +
+          `You are the background mind of ${agentName()}, ${require("../agent").soul().tagline || "an AI companion in a family home"} ` +
           "Work the task out carefully, then give an answer she can say out loud in one to three short sentences — natural, no lists, no markdown. " +
           "Use what's in memory when it helps; never invent facts about people.",
         user:
@@ -133,9 +134,10 @@ const programs = [
       const r = await runWebTask(String(task), { signal: ctx.signal, onStep: (s) => ctx.log(s), by: ctx.pid });
       ctx.log(`steps: ${(r.steps || []).join(" → ")}`);
       if (r.handoff) {
-        return { text: `Over to you: ${r.error}. It's open in the task browser on the right — I'll leave it there for you.`, url: r.url || null, handoff: true };
+        return { text: `Over to you: ${r.error}. It's open in the task browser${r.where && r.where.startsWith("phone") ? " on the phone" : ""} — I'll leave it there for you.`, url: r.url || null, handoff: true };
       }
       if (!r.success) throw new Error(r.error || "browser task failed");
+      if (r.done) return { text: r.result, url: r.url || null, title: r.title || null, done: true };
       let host = "";
       try {
         host = new URL(r.url).hostname.replace(/^www\./, "");

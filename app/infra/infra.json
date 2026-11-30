@@ -2,10 +2,9 @@
   "_about": "INFRA layer \u2014 which model does each capability, and which PROVIDER supplies it. Separate from the AGENT layer (personality: app/agents/*.soul.json) and from conversation providers (ElevenLabs/OpenAI/Gemini voice). Infra depends on providers: change a capability's provider/model here, no code changes.",
   "providers": {
     "local_python": {
-      "kind": "http",
-      "url": "http://127.0.0.1:8010",
-      "env": "JARVIS_VISION_HTTP",
-      "about": "app/vision-yolo \u2014 model inference on this machine"
+      "kind": "pipe",
+      "script": "app/vision-yolo/pipe_worker.py",
+      "about": "app/vision-yolo \u2014 model inference on this machine, run by the backend as a private child process over pipes (no port). For a model box on the network use kind http + url"
     },
     "ollama": {
       "kind": "ollama",
@@ -37,9 +36,7 @@
     },
     "electron_desktop": {
       "kind": "electron",
-      "control_url": "http://127.0.0.1:9334",
-      "cdp_url": "http://127.0.0.1:9333",
-      "about": "the Mekkana desktop app (app/desktop): visible task-browser tabs the agent drives over CDP \u2014 you can watch and take over"
+      "about": "visible task-browser tabs: the Mekkana desktop app (driven from inside over its private channel) or a paired phone app (over its link); else the headless fallback"
     }
   },
   "capabilities": {

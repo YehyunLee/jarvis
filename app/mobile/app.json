@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "Mekkana",
+    "slug": "mekkana",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "ca.mekkana.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Mekkana sees who's around through the camera.",
+        "NSMicrophoneUsageDescription": "Mekkana listens for her name and to what you say.",
+        "NSLocalNetworkUsageDescription": "Mekkana connects to the Mac that runs her brain.",
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "ca.mekkana.app",
+      "permissions": [
+        "CAMERA",
+        "RECORD_AUDIO"
+      ],
+      "usesCleartextTraffic": true
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-secure-store"
+    ],
+    "scheme": "mekkana"
+  }
+}

@@ -36,7 +36,7 @@ function resolve(name) {
   const provider = cfg.providers?.[cap.provider];
   if (!provider) throw new Error(`infra: capability "${name}" uses unknown provider "${cap.provider}"`);
   const url = (provider.env && process.env[provider.env]) || provider.url;
-  return { cap, provider, url: String(url).replace(/\/$/, "") };
+  return { cap, provider, url: url ? String(url).replace(/\/$/, "") : null };
 }
 
 /** A provider's config by name (e.g. a capability's fallback_provider) */
@@ -46,11 +46,17 @@ function provider(name) {
   return p;
 }
 
+/** "pipe" = the local model child (private pipes, no port); "http" = a model box over the network */
+function callModel(provider, url, p, opts) {
+  if (provider.kind === "pipe") return require("./model-pipe").modelFetch(p, opts);
+  return fetch(`${url}${p}`, opts);
+}
+
 /** Text → unit vectors. query=true for search queries (asymmetric models). */
 async function embedText(texts, { query = false } = {}) {
   const { cap, provider, url } = resolve("text_embedding");
-  if (provider.kind === "http") {
-    const res = await fetch(`${url}${cap.endpoint || "/embed/text"}`, {
+  if (provider.kind === "http" || provider.kind === "pipe") {
+    const res = await callModel(provider, url, cap.endpoint || "/embed/text", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ texts, query, model: cap.model }),
@@ -77,9 +83,9 @@ function embeddingDim() {
 /** 16 kHz mono PCM16 → text */
 async function transcribe(pcm, { hotwords = "" } = {}) {
   const { cap, provider, url } = resolve("speech_to_text");
-  if (provider.kind !== "http") throw new Error(`speech_to_text: provider kind "${provider.kind}" not supported`);
+  if (provider.kind !== "http" && provider.kind !== "pipe") throw new Error(`speech_to_text: provider kind "${provider.kind}" not supported`);
   const q = new URLSearchParams({ hotwords });
-  const res = await fetch(`${url}${cap.endpoint || "/transcribe"}?${q}`, {
+  const res = await callModel(provider, url, `${cap.endpoint || "/transcribe"}?${q}`, {
     method: "POST",
     headers: { "Content-Type": "application/octet-stream" },
     body: pcm,
