@@ -1,0 +1,21 @@
+{
+  "name": "announce",
+  "description": "Show a short on-screen announcement toast in the AR HUD.",
+  "type": "client",
+  "expects_response": true,
+  "response_timeout_secs": 10,
+  "parameters": {
+    "type": "object",
+    "description": "Announcement",
+    "required": ["message"],
+    "properties": {
+      "message": {
+        "type": "string",
+        "description": "Short status line for the operator"
+      }
+    }
+  },
+  "dynamic_variables": {
+    "dynamic_variable_placeholders": {}
+  }
+}

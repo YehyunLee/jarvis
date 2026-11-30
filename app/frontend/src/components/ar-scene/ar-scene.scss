@@ -1,0 +1,217 @@
+
+.ar-scene-wrapper {
+  position: absolute;
+  inset: 0;
+  overflow: hidden; /* CSS3D panels must not expand / shift the document */
+  width: 100%;
+  height: 100%;
+  isolation: isolate; // creates stacking context so z-index children are scoped here
+
+  .ar-scene-container {
+    width: 100%;
+    height: 100%;
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 1; // above video background
+    overflow: hidden;
+    user-select: none;
+
+    canvas {
+      display: block;
+      outline: none;
+      touch-action: none;
+    }
+  }
+}
+
+.ar-video-bg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0; // inside isolated wrapper: behind canvas (z:1) but visible
+  display: none; /* shown via JS once stream is live */
+}
+
+#ar-button {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  bottom: unset;
+  left: unset;
+  width: 120px;
+  height: 40px;
+  background: linear-gradient(135deg, rgba(0, 255, 234, 0.9), rgba(0, 122, 255, 0.9));
+  color: white;
+  border: none;
+  border-radius: 25px;
+  font-size: 16px;
+  font-weight: 600;
+  font-family: 'Space Mono', monospace;
+  cursor: pointer;
+  z-index: 100;
+  box-shadow: 0 4px 15px rgba(0, 255, 234, 0.3);
+  transition: all 0.3s ease;
+  
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(0, 255, 234, 0.4);
+    background: linear-gradient(135deg, rgba(0, 255, 234, 1), rgba(0, 122, 255, 1));
+  }
+  
+  &:active {
+    transform: translateY(0);
+    box-shadow: 0 2px 10px rgba(0, 255, 234, 0.2);
+  }
+  
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    transform: none;
+  }
+}
+
+#ar-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: none;
+  z-index: 10;
+  pointer-events: none; /* Let clicks pass through to the canvas */
+}
+
+.ar-ui {
+  pointer-events: auto; /* But allow interaction with UI elements */
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  background: rgba(0,0,0,0.5);
+  color: white;
+  padding: 10px;
+  border-radius: 5px;
+}
+
+// Dragging feedback styles
+.ar-window-dragging {
+  transition: none !important;
+  filter: drop-shadow(0 0 15px rgba(0, 255, 234, 0.6));
+}
+
+.ar-interaction-hint {
+  position: absolute;
+  bottom: 80px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(10, 10, 20, 0.9);
+  color: #00FFEA;
+  padding: 8px 16px;
+  border-radius: 20px;
+  font-family: 'Space Mono', monospace;
+  font-size: 12px;
+  border: 1px solid #00FFEA;
+  box-shadow: 0 0 10px rgba(0, 255, 234, 0.3);
+  z-index: 50;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  
+  &.visible {
+    opacity: 1;
+  }
+  
+  &::before {
+    content: '';
+    position: absolute;
+    top: -5px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0;
+    height: 0;
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-bottom: 5px solid #00FFEA;
+  }
+}
+
+.jarvis-fx-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  pointer-events: none;
+  opacity: 0;
+  mix-blend-mode: screen;
+  transition: opacity 80ms ease-out;
+
+  &.active {
+    opacity: 0.55;
+  }
+}
+
+.jarvis-fx-toast {
+  position: absolute;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-8px);
+  z-index: 90;
+  pointer-events: none;
+  max-width: min(80vw, 420px);
+  padding: 10px 16px;
+  border: 1px solid #00ffea;
+  border-radius: 6px;
+  background: rgba(8, 8, 18, 0.92);
+  color: #00ffea;
+  font-family: 'Space Mono', monospace;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  box-shadow: 0 0 18px rgba(0, 255, 234, 0.35);
+  opacity: 0;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+
+  &.visible {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+.ar-scene-wrapper.jarvis-glitch {
+  animation: jarvis-glitch-shake 0.12s linear infinite;
+
+  .ar-scene-container,
+  .ar-video-bg {
+    filter: hue-rotate(40deg) saturate(1.6) contrast(1.15);
+  }
+}
+
+@keyframes jarvis-glitch-shake {
+  0% { transform: translate(0, 0); }
+  25% { transform: translate(-2px, 1px); }
+  50% { transform: translate(2px, -1px); }
+  75% { transform: translate(-1px, -2px); }
+  100% { transform: translate(0, 0); }
+}
+
+/* Accessibility bump (same camera shell) — larger HUD type when agent requests it */
+.ar-scene-wrapper.browser-tv {
+  .ar-interaction-hint {
+    font-size: clamp(0.95rem, 2vw, 1.2rem);
+    padding: 12px 22px;
+  }
+}
+
+.jarvis-fx-toast.tv-large {
+  top: auto;
+  bottom: 110px;
+  max-width: min(90vw, 720px);
+  padding: 18px 28px;
+  font-size: clamp(1.25rem, 3vw, 1.85rem);
+  font-family: Georgia, "Times New Roman", serif;
+  line-height: 1.35;
+  border-width: 2px;
+  border-radius: 12px;
+  color: #e8fff9;
+  background: rgba(8, 14, 28, 0.95);
+}

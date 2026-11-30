@@ -1,0 +1,238 @@
+@import "../../styles/jarvis-theme.scss";
+
+/**
+ * Four evidence windows — each pane owns a real height.
+ * Titles must never clip; content scrolls inside.
+ */
+/* Log rail — position owned by HudDraggable */
+.hud-log-stack {
+  position: relative;
+  width: 240px;
+  max-width: min(240px, 42vw);
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 10px;
+  max-height: min(42vh, 320px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  pointer-events: auto;
+  z-index: 21;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.hud-log-pane {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  min-height: 72px;
+  height: auto;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  font-family: var(--jarvis-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.05em;
+  line-height: 1.45;
+  color: var(--jarvis-cyan-hot);
+
+  &.agent .hud-log-pane-scroll {
+    height: 88px;
+  }
+
+  &.voice .hud-log-pane-scroll {
+    height: 104px;
+  }
+
+  &.emotion .hud-log-pane-scroll,
+  &.tone .hud-log-pane-scroll {
+    height: 72px;
+  }
+}
+
+.hud-log-pane-title {
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 1.1em;
+  padding: 0;
+  margin: 0;
+  font-size: 0.62rem;
+  line-height: 1.2;
+  letter-spacing: 0.18em;
+  color: var(--jarvis-cyan-hot);
+  text-shadow:
+    0 0 6px var(--jarvis-cyan-glow),
+    0 0 12px rgba(0, 255, 247, 0.3);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  overflow: visible;
+
+  &::before {
+    content: "";
+    width: 5px;
+    height: 5px;
+    flex-shrink: 0;
+    border: 1px solid var(--jarvis-cyan-hot);
+    transform: rotate(45deg);
+    box-shadow: 0 0 5px var(--jarvis-cyan-glow);
+  }
+}
+
+.hud-log-pane.emotion .hud-log-pane-title {
+  color: #ff9ad6;
+  text-shadow: 0 0 8px rgba(255, 43, 214, 0.4);
+
+  &::before {
+    border-color: #ff9ad6;
+    box-shadow: 0 0 5px rgba(255, 43, 214, 0.45);
+  }
+}
+
+.hud-log-pane.tone .hud-log-pane-title {
+  color: #ffc27a;
+  text-shadow: 0 0 8px rgba(255, 179, 71, 0.4);
+
+  &::before {
+    border-color: #ffc27a;
+    box-shadow: 0 0 5px rgba(255, 179, 71, 0.4);
+  }
+}
+
+.hud-log-pane.voice .hud-log-pane-title {
+  color: #9ef6ff;
+}
+
+.hud-log-pane-scroll {
+  flex: 0 0 auto;
+  width: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 4px 6px 6px;
+  background: rgba(0, 8, 14, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(0, 255, 247, 0.12);
+  scrollbar-width: none;
+  /* Fade only the TOP of the scroll body — never the title */
+  mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 100%);
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    #000 18%,
+    #000 100%
+  );
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.hud-log-pane .line {
+  color: rgba(125, 255, 248, 0.88);
+  word-break: break-word;
+  opacity: 0.55;
+  text-shadow: 0 0 3px rgba(0, 255, 247, 0.2);
+
+  .ts {
+    opacity: 0.65;
+    margin-right: 4px;
+    color: rgba(0, 255, 247, 0.7);
+  }
+
+  &.tool {
+    color: #00fff7;
+  }
+  &.sys {
+    color: #7dfff8;
+  }
+  &.warn {
+    color: var(--jarvis-magenta);
+  }
+  &.info {
+    color: rgba(200, 255, 250, 0.95);
+  }
+
+  &:nth-last-child(2) {
+    opacity: 1;
+    color: #e8fff9;
+    text-shadow: 0 0 8px rgba(0, 255, 247, 0.35);
+  }
+
+  &:nth-last-child(3),
+  &:nth-last-child(4) {
+    opacity: 0.78;
+  }
+}
+
+.hud-log-pane.emotion .line {
+  color: rgba(255, 170, 220, 0.9);
+
+  &:nth-last-child(2) {
+    color: #ffe0f4;
+  }
+}
+
+.hud-log-pane.tone .line {
+  color: rgba(255, 210, 150, 0.9);
+
+  &:nth-last-child(2) {
+    color: #ffe8cc;
+  }
+}
+
+.hud-log-pane .dim {
+  opacity: 0.55;
+  font-style: italic;
+  color: var(--jarvis-cyan);
+}
+
+.jarvis-hud.threat {
+  .hud-log-pane-scroll {
+    box-shadow: inset 0 0 0 1px rgba(255, 80, 80, 0.25);
+  }
+
+  .hud-log-pane-title {
+    color: #ff8a8a;
+    text-shadow: 0 0 8px rgba(255, 60, 60, 0.45);
+  }
+
+  .hud-log-pane .line {
+    color: rgba(255, 160, 160, 0.95);
+  }
+}
+
+@media (max-width: 720px) {
+  .hud-log-stack {
+    left: 12px;
+    width: min(46vw, 180px);
+    top: 100px;
+    gap: 10px;
+  }
+
+  .hud-log-pane {
+    font-size: 0.5rem;
+    min-height: 56px;
+
+    &.agent .hud-log-pane-scroll {
+      height: 64px;
+    }
+    &.voice .hud-log-pane-scroll {
+      height: 72px;
+    }
+    &.emotion .hud-log-pane-scroll,
+    &.tone .hud-log-pane-scroll {
+      height: 56px;
+    }
+  }
+
+  .hud-log-pane-title {
+    font-size: 0.52rem;
+  }
+}

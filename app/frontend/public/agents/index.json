@@ -1,0 +1,14 @@
+{
+  "schema": "jarvis.agents.catalog/v1",
+  "active": "jarvis",
+  "provider": "elevenlabs",
+  "souls": [
+    "mekkana-teknacryte.soul.json",
+    "jarvis.soul.json"
+  ],
+  "credentials": "credentials.json",
+  "policies": {
+    "hud_safety": "policies/hud-safety.json"
+  },
+  "notes": "No .env — provider, API keys, and agent id all come from JSON here / credentials.json / soul.elevenlabs.agent_id."
+}

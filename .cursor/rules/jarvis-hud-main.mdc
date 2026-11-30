@@ -1,0 +1,24 @@
+---
+description: Jarvis app shell — ribbon layout, HUD home, other tabs as pages
+alwaysApply: true
+---
+
+# Jarvis app shell
+
+## Layout
+
+```
+[ left icon ribbon — always in layout ] | [ page ]
+```
+
+- The **left ribbon is part of the layout** (~56px column) on Chat / Logs / Vision / Settings pages.
+- **Home page = HUD** — immersive AR. On home only, the ribbon can collapse; the **pull-in arrow exists only on home**.
+- **Other tabs function like other web pages** — full pages beside the ribbon (always shown there). Not overlays on the HUD. One page at a time. Esc → home.
+- **Chat page** layout: `[app ribbon] | [chat-only sidebar] | [transcript]`. Conversation only — no system log feed.
+- **Logs page** — agent / voice / emotion / tone evidence (ribbon terminal icon). Not mixed into Chat.
+
+## Product notes
+
+- Chat is a control plane (AI can navigate settings / sections) — see `jarvis-chat-browser-control`.
+- Browser control = real agent browser automation, not thin frontend shims.
+- Settings page = 5×8 icon squares.

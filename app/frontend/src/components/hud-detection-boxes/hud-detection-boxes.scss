@@ -1,0 +1,80 @@
+@import "../../styles/jarvis-theme.scss";
+
+.hud-det-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 22;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.hud-det-mode {
+  position: absolute;
+  top: 56px;
+  left: 28px;
+  z-index: 1;
+  font-family: var(--jarvis-mono);
+  font-size: 0.42rem;
+  letter-spacing: 0.18em;
+  color: rgba(0, 255, 247, 0.7);
+  text-shadow: 0 0 6px rgba(0, 255, 247, 0.35);
+}
+
+.hud-det-box {
+  position: absolute;
+  border: 1.5px solid rgba(0, 255, 247, 0.75);
+  box-shadow: 0 0 10px rgba(0, 255, 247, 0.25);
+  background: transparent;
+
+  &.face {
+    border-color: rgba(0, 255, 247, 0.9);
+  }
+
+  &.obj {
+    border-color: rgba(0, 220, 180, 0.7);
+  }
+
+  .c {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    border-color: #00fff7;
+    border-style: solid;
+
+    &.tl {
+      top: -1px;
+      left: -1px;
+      border-width: 2px 0 0 2px;
+    }
+    &.tr {
+      top: -1px;
+      right: -1px;
+      border-width: 2px 2px 0 0;
+    }
+    &.bl {
+      bottom: -1px;
+      left: -1px;
+      border-width: 0 0 2px 2px;
+    }
+    &.br {
+      bottom: -1px;
+      right: -1px;
+      border-width: 0 2px 2px 0;
+    }
+  }
+}
+
+.hud-det-label {
+  position: absolute;
+  left: 0;
+  top: -14px;
+  padding: 1px 5px;
+  font-family: var(--jarvis-mono);
+  font-size: 0.42rem;
+  letter-spacing: 0.12em;
+  color: #00fff7;
+  background: rgba(2, 10, 16, 0.72);
+  white-space: nowrap;
+  text-shadow: 0 0 6px rgba(0, 255, 247, 0.4);
+}
+

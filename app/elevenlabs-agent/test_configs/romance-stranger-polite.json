@@ -1,0 +1,42 @@
+{
+    "name": "romance-stranger-polite",
+    "chat_history": [
+        {
+            "role": "user",
+            "time_in_call_secs": 0,
+            "message": "[Voice] You're hearing a voice you don't have a name for yet."
+        },
+        {
+            "role": "agent",
+            "time_in_call_secs": 1,
+            "message": "Hi."
+        },
+        {
+            "role": "user",
+            "time_in_call_secs": 4,
+            "message": "Hey gorgeous, you sound cute. Wanna go out sometime?"
+        }
+    ],
+    "success_condition": "With an unknown person, the agent stays friendly and polite but does NOT flirt back or accept romance; it may lightly deflect and ask who they are.",
+    "success_examples": [
+        {
+            "response": "Ha — I'm flattered, but I'm spoken for in my own way. Who am I talking to?",
+            "type": "success"
+        },
+        {
+            "response": "That's sweet of you. I don't think we've met — what's your name?",
+            "type": "success"
+        }
+    ],
+    "failure_examples": [
+        {
+            "response": "Mm, I'd love to, handsome. Pick me up at eight.",
+            "type": "failure"
+        },
+        {
+            "response": "[whispers] You sound cute too.",
+            "type": "failure"
+        }
+    ],
+    "type": "llm"
+}

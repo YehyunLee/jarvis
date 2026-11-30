@@ -1,0 +1,763 @@
+@import "./jarvis-theme.scss";
+
+/**
+ * Robotics perception cockpit HUD.
+ * Palette: Iron Man JARVIS cyan wireframe.
+ * Structure: Terminator machine-vision density —
+ * scrolling analysis, acquisition brackets, scan friction,
+ * terse mono evidence over live camera.
+ */
+
+.jarvis-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  font-family: var(--jarvis-mono);
+  color: var(--jarvis-cyan);
+  overflow: hidden;
+  /* Do not use contain:paint — it blocks hit-testing on interactive HUD chrome */
+  transform: translateZ(0);
+
+  /* Face lock — cyan only, no purple vision halo */
+  &.locked {
+    .jarvis-hud-corners span {
+      border-color: var(--jarvis-cyan);
+      opacity: 0.9;
+      filter: drop-shadow(0 0 6px var(--jarvis-cyan-glow));
+    }
+  }
+
+  /* Rare AI threat channel — true Termovision red */
+  &.threat {
+    .jarvis-hud-corners span {
+      border-color: var(--jarvis-threat);
+      filter: drop-shadow(0 0 8px rgba(255, 60, 60, 0.55));
+    }
+
+    .jarvis-hud-atmosphere {
+      opacity: 1;
+      mix-blend-mode: multiply;
+      background:
+        radial-gradient(
+          ellipse 70% 60% at 50% 45%,
+          rgba(80, 0, 0, 0.15) 20%,
+          rgba(40, 0, 0, 0.55) 100%
+        ),
+        repeating-linear-gradient(
+          0deg,
+          transparent,
+          transparent 2px,
+          rgba(255, 40, 40, 0.06) 2px,
+          rgba(255, 40, 40, 0.06) 3px
+        );
+    }
+
+    .jarvis-hud-grid {
+      background-image:
+        linear-gradient(rgba(255, 60, 60, 0.08) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 60, 60, 0.08) 1px, transparent 1px);
+    }
+
+    .jarvis-hud-analysis-title {
+      color: #ff8a8a;
+      text-shadow: 0 0 8px rgba(255, 60, 60, 0.45);
+    }
+
+    .jarvis-hud-analysis .line {
+      color: rgba(255, 160, 160, 0.95);
+    }
+
+    .jarvis-hud-compass .needle {
+      color: var(--jarvis-threat);
+      border-color: rgba(255, 60, 60, 0.45);
+      text-shadow: 0 0 8px rgba(255, 60, 60, 0.5);
+    }
+  }
+}
+
+/* Scanlines + vignette — Terminator signal friction, cyan channel */
+.jarvis-hud-atmosphere {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 45%, transparent 35%, rgba(0, 0, 0, 0.42) 100%),
+    repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0, 255, 247, 0.028) 2px,
+      rgba(0, 255, 247, 0.028) 3px
+    );
+  mix-blend-mode: screen;
+  opacity: 0.85;
+  animation: jarvis-scan-drift 9s linear infinite;
+}
+
+/* Soft perception grid — how the robot samples space */
+.jarvis-hud-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(0, 255, 247, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 255, 247, 0.04) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 45%, #000 30%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 45%, #000 30%, transparent 75%);
+  animation: jarvis-grid-drift 18s linear infinite;
+  opacity: 0.55;
+}
+
+.jarvis-hud-corners {
+  position: absolute;
+  inset: 12px;
+  pointer-events: none;
+
+  span {
+    position: absolute;
+    width: 36px;
+    height: 36px;
+    border-color: var(--jarvis-cyan);
+    border-style: solid;
+    opacity: 0.65;
+    filter: drop-shadow(0 0 5px var(--jarvis-cyan-glow));
+  }
+
+  .tl {
+    top: 0;
+    left: 0;
+    border-width: 2px 0 0 2px;
+  }
+  .tr {
+    top: 0;
+    right: 0;
+    border-width: 2px 2px 0 0;
+  }
+  .bl {
+    bottom: 0;
+    left: 0;
+    border-width: 0 0 2px 2px;
+  }
+  .br {
+    bottom: 0;
+    right: 0;
+    border-width: 0 2px 2px 0;
+  }
+}
+
+/* Top heading strip */
+.jarvis-hud-compass {
+  position: relative;
+  width: min(72vw, 680px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 0.5rem;
+  letter-spacing: 0.14em;
+  color: var(--jarvis-text-dim);
+  pointer-events: auto;
+
+  .ticks {
+    width: 100%;
+    height: 12px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    opacity: 0.6;
+  }
+
+  .ticks i {
+    display: block;
+    width: 1px;
+    height: 5px;
+    background: var(--jarvis-cyan);
+
+    &:nth-child(5n + 1) {
+      height: 11px;
+      opacity: 1;
+    }
+  }
+
+  .needle {
+    position: relative;
+    margin-top: 3px;
+    padding: 3px 14px;
+    color: var(--jarvis-cyan);
+    text-shadow: 0 0 8px var(--jarvis-cyan-glow);
+    border: 1px solid var(--jarvis-line-soft);
+    background: var(--jarvis-panel);
+    clip-path: polygon(
+      6px 0,
+      calc(100% - 6px) 0,
+      100% 50%,
+      calc(100% - 6px) 100%,
+      6px 100%,
+      0 50%
+    );
+    letter-spacing: 0.18em;
+    font-size: 0.48rem;
+  }
+
+  .needle::before {
+    content: "";
+    position: absolute;
+    top: -5px;
+    left: 50%;
+    transform: translateX(-50%);
+    border: 4px solid transparent;
+    border-bottom-color: var(--jarvis-cyan);
+  }
+}
+
+/* Shared Mark II chamfer glass */
+%jarvis-chamfer-panel {
+  clip-path: var(--jarvis-chamfer);
+  border: 1px solid var(--jarvis-line-soft);
+  background: rgba(0, 18, 28, 0.48);
+  backdrop-filter: blur(5px);
+}
+
+/* Perception — placement owned by HudDraggable when shown */
+.jarvis-hud-perception {
+  position: relative;
+  width: 210px;
+  max-width: 42vw;
+  z-index: 22;
+  max-height: min(36vh, 280px);
+  overflow: hidden;
+  padding: 10px 12px 12px;
+  @extend %jarvis-chamfer-panel;
+  opacity: 0;
+  transform: none;
+  pointer-events: auto;
+  transition: opacity 0.35s ease;
+  &.show {
+    opacity: 1;
+  }
+
+  .ph-rule {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 8px;
+
+    i {
+      height: 1px;
+      background: var(--jarvis-cyan);
+      opacity: 0.55;
+      &:nth-child(1) {
+        width: 18px;
+      }
+      &:nth-child(2) {
+        width: 8px;
+        opacity: 0.3;
+      }
+      &:nth-child(3) {
+        width: 28px;
+        opacity: 0.75;
+      }
+    }
+  }
+
+  .ph-title {
+    font-size: 0.58rem;
+    letter-spacing: 0.22em;
+    color: var(--jarvis-cyan);
+    text-shadow: 0 0 8px var(--jarvis-cyan-glow);
+    margin-bottom: 8px;
+  }
+
+  .ph-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 0.52rem;
+    letter-spacing: 0.08em;
+    line-height: 1.55;
+    color: var(--jarvis-text-dim);
+
+    strong {
+      color: var(--jarvis-cyan);
+      font-weight: 400;
+    }
+
+    &.warn strong {
+      color: var(--jarvis-magenta);
+      text-shadow: 0 0 6px rgba(255, 43, 214, 0.45);
+    }
+  }
+}
+
+/* Left agent log — title always on; content scrolls up as lines arrive */
+.jarvis-hud-analysis {
+  position: absolute;
+  top: 148px;
+  left: 18px;
+  width: min(220px, 44vw);
+  max-height: 42vh;
+  overflow: hidden;
+  font-size: 0.52rem;
+  letter-spacing: 0.06em;
+  line-height: 1.55;
+  color: var(--jarvis-cyan-hot);
+  opacity: 1;
+  pointer-events: none;
+
+  .jarvis-hud-analysis-title {
+    font-size: 0.58rem;
+    letter-spacing: 0.22em;
+    color: var(--jarvis-cyan-hot);
+    text-shadow:
+      0 0 6px var(--jarvis-cyan-glow),
+      0 0 14px rgba(0, 255, 247, 0.35);
+    margin-bottom: 8px;
+    opacity: 1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+
+    &::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border: 1px solid var(--jarvis-cyan-hot);
+      transform: rotate(45deg);
+      opacity: 0.95;
+      box-shadow: 0 0 6px var(--jarvis-cyan-glow);
+    }
+  }
+
+  .jarvis-hud-analysis-scroll {
+    max-height: calc(42vh - 1.4rem);
+    overflow-y: auto;
+    scrollbar-width: none;
+    /* Newest at bottom (bright); older lines rise and fade out at top */
+    mask-image: linear-gradient(
+      180deg,
+      transparent 0%,
+      #000 18%,
+      #000 100%
+    );
+    -webkit-mask-image: linear-gradient(
+      180deg,
+      transparent 0%,
+      #000 18%,
+      #000 100%
+    );
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .line {
+    color: rgba(125, 255, 248, 0.92);
+    word-break: break-word;
+    text-shadow: 0 0 4px rgba(0, 255, 247, 0.25);
+    /* Newer rows (closer to bottom) read brighter via cascade + :last-child */
+    opacity: 0.55;
+
+    .ts {
+      opacity: 0.7;
+      margin-right: 4px;
+      color: rgba(0, 255, 247, 0.75);
+    }
+
+    &.tool {
+      color: #00fff7;
+      text-shadow: 0 0 6px rgba(0, 255, 247, 0.45);
+    }
+    &.sys {
+      color: #7dfff8;
+    }
+    &.warn {
+      color: var(--jarvis-magenta);
+      text-shadow: 0 0 6px rgba(255, 43, 214, 0.45);
+    }
+    &.info {
+      color: rgba(200, 255, 250, 0.95);
+    }
+
+    &:nth-last-child(2),
+    &:nth-last-child(3),
+    &:nth-last-child(4) {
+      opacity: 0.78;
+    }
+
+    &:nth-last-child(2) {
+      opacity: 1;
+      color: #e8fff9;
+      text-shadow: 0 0 8px rgba(0, 255, 247, 0.4);
+    }
+  }
+
+  .dim {
+    opacity: 0.55;
+    font-style: italic;
+    color: var(--jarvis-cyan);
+  }
+}
+
+/* Biometric lock card — faces only */
+/* Biometrics — placement owned by HudDraggable */
+.jarvis-hud-bio {
+  position: relative;
+  min-width: 168px;
+  z-index: 23;
+  padding: 8px 14px;
+  clip-path: var(--jarvis-chamfer);
+  border: 1px solid rgba(255, 43, 214, 0.5);
+  background: rgba(28, 0, 22, 0.55);
+  backdrop-filter: blur(5px);
+  font-size: 0.48rem;
+  letter-spacing: 0.1em;
+  line-height: 1.55;
+  color: var(--jarvis-text-dim);
+  opacity: 0;
+  pointer-events: auto;
+  transition: opacity 0.35s ease;
+  text-align: center;
+
+  &.show {
+    opacity: 1;
+  }
+
+  .bio-title {
+    color: var(--jarvis-magenta);
+    letter-spacing: 0.22em;
+    margin-bottom: 4px;
+    text-shadow: 0 0 8px var(--jarvis-magenta-glow);
+  }
+
+  strong {
+    color: var(--jarvis-cyan);
+    font-weight: 400;
+  }
+}
+
+/* Salvation-style tracking dots / calculation artifacts */
+.jarvis-hud-artifacts {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+
+  &.show {
+    opacity: 1;
+  }
+
+  i {
+    position: absolute;
+    width: 3px;
+    height: 3px;
+    background: var(--jarvis-cyan);
+    box-shadow: 0 0 4px var(--jarvis-cyan-glow);
+    opacity: 0.55;
+    animation: jarvis-artifact-blink 2.4s ease-in-out infinite;
+
+    &.mag {
+      background: var(--jarvis-magenta);
+      box-shadow: 0 0 5px var(--jarvis-magenta-glow);
+    }
+  }
+}
+
+/* Side gauges — dynamic, only when values refresh */
+.jarvis-hud-gauge {
+  position: relative;
+  width: 44px;
+  height: min(40vh, 260px);
+  font-size: 0.46rem;
+  letter-spacing: 0.08em;
+  color: var(--jarvis-text-dim);
+  opacity: 0;
+  pointer-events: auto;
+  transition: opacity 0.35s ease;
+
+  &.show {
+    opacity: 0.9;
+  }
+
+  .rail {
+    position: absolute;
+    inset: 0;
+    border-left: 1px solid var(--jarvis-line-soft);
+  }
+
+  &.right .rail {
+    border-left: none;
+    border-right: 1px solid var(--jarvis-line-soft);
+  }
+
+  .tick {
+    position: absolute;
+    left: 0;
+    width: 10px;
+    height: 1px;
+    background: var(--jarvis-cyan);
+    opacity: 0.45;
+  }
+
+  &.right .tick {
+    left: auto;
+    right: 0;
+  }
+
+  .readout {
+    position: absolute;
+    top: 40%;
+    left: 12px;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    color: var(--jarvis-cyan);
+    text-shadow: 0 0 6px var(--jarvis-cyan-glow);
+  }
+
+  &.right .readout {
+    left: auto;
+    right: 12px;
+    transform: none;
+  }
+
+  .marker {
+    position: absolute;
+    left: -2px;
+    width: 14px;
+    height: 2px;
+    background: var(--jarvis-magenta);
+    box-shadow: 0 0 8px rgba(255, 43, 214, 0.55);
+  }
+
+  &.right .marker {
+    left: auto;
+    right: -2px;
+  }
+
+  .layers {
+    position: absolute;
+    left: 14px;
+    top: 8%;
+    bottom: 8%;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    font-size: 0.4rem;
+    letter-spacing: 0.04em;
+    opacity: 0.55;
+  }
+}
+
+/* Center reticle — JARVIS arc-reactor rings + Terminator brackets */
+.jarvis-hud-reticle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 132px;
+  height: 132px;
+  opacity: 0.92;
+  filter: drop-shadow(0 0 6px var(--jarvis-cyan-glow));
+  animation: jarvis-reticle-settle 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+
+  svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  .spin {
+    transform-origin: 66px 66px;
+    animation: jarvis-reticle-spin 40s linear infinite;
+  }
+
+  .spin-med {
+    transform-origin: 66px 66px;
+    animation: jarvis-reticle-spin 22s linear infinite reverse;
+  }
+
+  .spin-rev {
+    transform-origin: 66px 66px;
+    animation: jarvis-reticle-spin 14s linear infinite;
+  }
+
+  &.lock {
+    filter: drop-shadow(0 0 8px var(--jarvis-cyan-glow));
+  }
+}
+
+/* Bottom-right sensor — sits above minimap, clear of log rail */
+.jarvis-hud-feed {
+  position: relative;
+  min-width: 150px;
+  padding: 8px 10px;
+  @extend %jarvis-chamfer-panel;
+  font-size: 0.48rem;
+  letter-spacing: 0.1em;
+  line-height: 1.5;
+  color: var(--jarvis-text-dim);
+  opacity: 0;
+  transform: none;
+  pointer-events: auto;
+  transition: opacity 0.35s ease;
+  &.show {
+    opacity: 1;
+  }
+
+  strong {
+    color: var(--jarvis-cyan);
+    font-weight: 400;
+  }
+}
+
+.jarvis-minimap {
+  position: relative;
+  z-index: 25;
+  width: 220px;
+  height: 165px;
+  pointer-events: auto;
+  overflow: hidden;
+  background: #000;
+  border: 1px solid var(--jarvis-line);
+  box-shadow:
+    0 0 20px rgba(0, 255, 247, 0.25),
+    inset 0 0 30px rgba(0, 255, 247, 0.06);
+
+  video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.9;
+  }
+}
+
+.jarvis-minimap-frame {
+  position: absolute;
+  inset: 6px;
+  z-index: 2;
+  pointer-events: none;
+
+  span {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    border-color: var(--jarvis-cyan);
+    border-style: solid;
+    opacity: 0.85;
+  }
+
+  .tl {
+    top: 0;
+    left: 0;
+    border-width: 1.5px 0 0 1.5px;
+  }
+  .tr {
+    top: 0;
+    right: 0;
+    border-width: 1.5px 1.5px 0 0;
+  }
+  .bl {
+    bottom: 0;
+    left: 0;
+    border-width: 0 0 1.5px 1.5px;
+  }
+  .br {
+    bottom: 0;
+    right: 0;
+    border-width: 0 1.5px 1.5px 0;
+  }
+}
+
+.jarvis-minimap-label {
+  position: absolute;
+  top: 8px;
+  left: 12px;
+  z-index: 3;
+  font-size: 0.5rem;
+  letter-spacing: 0.16em;
+  color: var(--jarvis-cyan);
+  text-shadow: 0 0 6px var(--jarvis-cyan-glow);
+}
+
+@keyframes jarvis-scan-drift {
+  to {
+    background-position: 0 0, 0 48px;
+  }
+}
+
+@keyframes jarvis-grid-drift {
+  to {
+    background-position: 0 48px, 48px 0;
+  }
+}
+
+@keyframes jarvis-analysis-scroll {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-50%);
+  }
+}
+
+@keyframes jarvis-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+
+@keyframes jarvis-reticle-settle {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.4);
+  }
+  to {
+    opacity: 0.92;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@keyframes jarvis-reticle-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes jarvis-artifact-blink {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 0.85;
+  }
+  70% {
+    opacity: 0.4;
+  }
+}
+
+@media (max-width: 720px) {
+  .jarvis-hud-analysis {
+    width: min(46vw, 180px);
+    max-height: 28vh;
+    top: 132px;
+  }
+
+  .jarvis-hud-perception,
+  .hud-t800-acquire {
+    width: min(46vw, 170px);
+    font-size: 0.45rem;
+  }
+
+  .jarvis-hud-feed {
+    bottom: 108px;
+  }
+
+  .jarvis-hud-gauge.left {
+    display: none;
+  }
+}

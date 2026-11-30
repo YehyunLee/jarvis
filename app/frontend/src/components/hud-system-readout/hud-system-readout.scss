@@ -1,0 +1,79 @@
+@import "../../styles/jarvis-theme.scss";
+
+/* Code-act widget — top-left, only after command */
+.hud-code-widget {
+  position: relative;
+  z-index: 30;
+  width: min(320px, 78vw);
+  pointer-events: auto;
+  font-family: var(--jarvis-mono);
+  color: var(--jarvis-cyan-hot);
+  background: rgba(2, 10, 16, 0.82);
+  border: 1px solid rgba(0, 255, 247, 0.4);
+  clip-path: var(--jarvis-chamfer);
+  box-shadow: 0 0 22px rgba(0, 255, 247, 0.16);
+  backdrop-filter: blur(8px);
+  overflow: hidden;
+  animation: hud-code-widget-in 0.28s ease;
+}
+
+.hud-code-widget-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 12px;
+  border-bottom: 1px solid rgba(0, 255, 247, 0.2);
+}
+
+.hud-code-widget-tag {
+  font-size: 0.38rem;
+  letter-spacing: 0.2em;
+  opacity: 0.55;
+}
+
+.hud-code-widget-title {
+  flex: 1;
+  font-size: 0.55rem;
+  letter-spacing: 0.2em;
+  color: #00fff7;
+}
+
+.hud-code-widget-close {
+  width: 24px;
+  height: 24px;
+  border: 1px solid rgba(0, 255, 247, 0.3);
+  background: transparent;
+  color: #00fff7;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.hud-code-widget-frame {
+  display: block;
+  width: 100%;
+  height: 280px;
+  border: 0;
+  background: transparent;
+}
+
+@keyframes hud-code-widget-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 720px) {
+  .hud-code-widget {
+    width: min(300px, 88vw);
+  }
+
+  .hud-code-widget-frame {
+    height: 240px;
+  }
+}
