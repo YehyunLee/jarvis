@@ -20,6 +20,10 @@ const CONFIG = {
   RESIZE_HANDLE_RADIUS: 0.07,
   MIN_SCALE: 0.45,
   MAX_SCALE: 2.4,
+  /** Depth wheel (from the corners_and_scrollbar branch): push a window nearer / farther */
+  DEPTH_TRACK_WIDTH: 0.07,
+  MIN_DEPTH: 1,
+  MAX_DEPTH: 8,
   /** Cap spatial AR bubbles in view — oldest closes when exceeded */
   MAX_SPATIAL_PANELS: 3,
   /** Minimum center-to-center distance so panels don't overlap */
@@ -68,6 +72,10 @@ const ARWindow = class {
   resizeMesh: THREE.Mesh | null = null;
   isResizing = false;
   resizeStart: { scale: number; pointerDist: number } | null = null;
+  /** Slim track on the right edge + cyan thumb showing how far away the window is */
+  depthTrackMesh: THREE.Mesh | null = null;
+  depthThumbMesh: THREE.Mesh | null = null;
+  depthTrackHeight = 0;
 
   constructor(id: string, scene: THREE.Scene, options: any = {}) {
     this.id = id;
@@ -94,6 +102,7 @@ const ARWindow = class {
     this.group.position.set(this.position.x, this.position.y, this.position.z);
     this.createContentPlane();
     this.createResizeHandle();
+    this.createDepthTrack();
     scene.add(this.group);
   }
 
@@ -112,6 +121,51 @@ const ARWindow = class {
       0.04
     );
     this.group.add(this.resizeMesh);
+  }
+
+  private createDepthTrack() {
+    const h = (CONFIG.PLANE_HEIGHT + CONFIG.TITLE_BAR_HEIGHT_UNITS) * 0.7;
+    this.depthTrackHeight = h;
+    const track = new THREE.Mesh(
+      new THREE.PlaneGeometry(CONFIG.DEPTH_TRACK_WIDTH, h),
+      new THREE.MeshBasicMaterial({ color: 0x0a2a2e, transparent: true, opacity: 0.75, side: THREE.DoubleSide })
+    );
+    track.userData = { windowId: this.id, type: "depth" };
+    track.position.set(CONFIG.PLANE_WIDTH / 2 + CONFIG.DEPTH_TRACK_WIDTH / 2 + 0.05, -CONFIG.TITLE_BAR_HEIGHT_UNITS / 2, 0.02);
+    const thumb = new THREE.Mesh(
+      new THREE.PlaneGeometry(CONFIG.DEPTH_TRACK_WIDTH * 0.8, h * 0.18),
+      new THREE.MeshBasicMaterial({ color: 0x00ffea, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
+    );
+    thumb.position.z = 0.005;
+    thumb.userData = { windowId: this.id, type: "depth" };
+    track.add(thumb);
+    this.depthTrackMesh = track;
+    this.depthThumbMesh = thumb;
+    this.group.add(track);
+  }
+
+  /** Move along the camera→window ray to `dist` (clamped); thumb high = far */
+  setDepth(camera: THREE.Camera, dist: number) {
+    const camPos = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
+    const dir = this.group.position.clone().sub(camPos);
+    if (dir.lengthSq() < 1e-6) dir.set(0, 0, -1);
+    dir.normalize();
+    const d = Math.min(CONFIG.MAX_DEPTH, Math.max(CONFIG.MIN_DEPTH, dist));
+    this.group.position.copy(camPos.add(dir.multiplyScalar(d)));
+    this.position = { x: this.group.position.x, y: this.group.position.y, z: this.group.position.z };
+    this.updateDepthThumb(d);
+    return d;
+  }
+
+  depthFrom(camera: THREE.Camera) {
+    return new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld).distanceTo(this.group.position);
+  }
+
+  updateDepthThumb(dist: number) {
+    if (!this.depthThumbMesh) return;
+    const t = (Math.min(CONFIG.MAX_DEPTH, Math.max(CONFIG.MIN_DEPTH, dist)) - CONFIG.MIN_DEPTH) / (CONFIG.MAX_DEPTH - CONFIG.MIN_DEPTH);
+    const travel = this.depthTrackHeight * (1 - 0.18);
+    this.depthThumbMesh.position.y = -travel / 2 + t * travel;
   }
 
   createContentPlane() {
@@ -347,6 +401,12 @@ const ARWindow = class {
       (this.resizeMesh.material as THREE.Material).dispose();
       this.resizeMesh = null;
     }
+    for (const m of [this.depthThumbMesh, this.depthTrackMesh]) {
+      if (!m) continue;
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+    }
+    this.depthTrackMesh = this.depthThumbMesh = null;
     this.onDestroy?.();
   }
 }
@@ -488,6 +548,12 @@ const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
     startScale: number;
     startMouse: THREE.Vector2;
   }>({ active: false, win: null, startScale: 1, startMouse: new THREE.Vector2() });
+  const depthStateRef = useRef<{ active: boolean; win: InstanceType<typeof ARWindow> | null; startDist: number; startY: number }>({
+    active: false,
+    win: null,
+    startDist: 0,
+    startY: 0,
+  });
   const viewModeRef = useRef<JarvisViewMode>(props.viewMode || "ar");
   const focusIndexRef = useRef(0);
   const textScaleRef = useRef(props.viewMode === "browser" ? 1.35 : 1);
@@ -1821,6 +1887,23 @@ const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
       return { windowObj, hit };
     };
 
+    const getIntersectedDepth = () => {
+      raycasterMouse.setFromCamera(mouse, camera);
+      const tracks = windowsRef.current.map((w) => w.depthTrackMesh).filter(Boolean) as THREE.Mesh[];
+      const hits = raycasterMouse.intersectObjects(tracks, true);
+      if (!hits.length) return null;
+      const windowId = hits[0].object.userData.windowId as string;
+      return windowsRef.current.find((w) => w.id === windowId) || null;
+    };
+    const sendDepthMoved = (win: InstanceType<typeof ARWindow>) => {
+      const p = win.group.position;
+      agentWSClient.sendStateUpdate("window_moved", {
+        window_id: win.id,
+        world_position: { x: p.x, y: p.y, z: p.z },
+        layout: "free",
+      });
+    };
+
     const getIntersectedResize = () => {
       raycasterMouse.setFromCamera(mouse, camera);
       const handles = windowsRef.current
@@ -1838,6 +1921,15 @@ const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
       
       updateMousePosition(event.clientX, event.clientY);
       mouseDownPosition.copy(mouse);
+
+      // Depth track — grab to push the window nearer / farther
+      const depthWin = getIntersectedDepth();
+      if (depthWin) {
+        isMouseDown = true;
+        depthStateRef.current = { active: true, win: depthWin, startDist: depthWin.depthFrom(camera), startY: mouse.y };
+        renderer.domElement.style.cursor = "ns-resize";
+        return;
+      }
 
       // Cyan corner ball — start resize
       const resizeWin = getIntersectedResize();
@@ -1945,6 +2037,14 @@ const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
       }
 
       updateMousePosition(event.clientX, event.clientY);
+
+      // Depth via the track: drag up = farther, down = nearer
+      if (depthStateRef.current.active && depthStateRef.current.win) {
+        const st = depthStateRef.current;
+        st.win!.setDepth(camera, st.startDist + (mouse.y - st.startY) * (CONFIG.MAX_DEPTH - CONFIG.MIN_DEPTH));
+        renderer.domElement.style.cursor = "ns-resize";
+        return;
+      }
 
       // Resize via corner ball
       if (resizeStateRef.current.active && resizeStateRef.current.win) {
@@ -2077,6 +2177,13 @@ const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
         mouseDownTimer = null;
       }
 
+      if (depthStateRef.current.active) {
+        const win = depthStateRef.current.win;
+        depthStateRef.current = { active: false, win: null, startDist: 0, startY: 0 };
+        renderer.domElement.style.cursor = "";
+        if (win) sendDepthMoved(win);
+      }
+
       if (resizeStateRef.current.active) {
         const win = resizeStateRef.current.win;
         resizeStateRef.current = {
@@ -2131,6 +2238,19 @@ const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
 
     // mousedown on canvas starts interactions; move/up captured on document so
     // fast drags that leave the canvas element still track correctly.
+    // Mouse wheel over the depth track = the same control (over the content it scrolls the page inside)
+    let wheelSendTimer: ReturnType<typeof setTimeout> | null = null;
+    const handleWheel = (event: WheelEvent) => {
+      if (renderer.xr.isPresenting) return;
+      updateMousePosition(event.clientX, event.clientY);
+      const win = getIntersectedDepth();
+      if (!win) return;
+      event.preventDefault();
+      win.setDepth(camera, win.depthFrom(camera) + event.deltaY * 0.004);
+      if (wheelSendTimer) clearTimeout(wheelSendTimer);
+      wheelSendTimer = setTimeout(() => sendDepthMoved(win), 250);
+    };
+    renderer.domElement.addEventListener('wheel', handleWheel, { passive: false });
     renderer.domElement.addEventListener('mousedown', handleMouseDown);
     document.addEventListener('mousemove', handleMouseMove);
     document.addEventListener('mouseup', handleMouseUp);
@@ -2220,6 +2340,8 @@ const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
     document.addEventListener('keydown', handleKeyDown);
 
     renderer.setAnimationLoop((time: number, frame: any) => {
+      // depth thumbs follow the real distance (layout / drag can move windows)
+      for (const w of windowsRef.current) w.updateDepthThumb(w.depthFrom(camera));
       // ── WebXR hit-test + surface detection ──────────────────────────────────
       if (frame && xrRefSpaceRef.current) {
         // Collect latest hit-test result (used by createWindow for placement)
@@ -2292,6 +2414,7 @@ const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
       isMouseDown = false;
       potentialDragWindow = null;
       document.removeEventListener('keydown', handleKeyDown);
+      renderer.domElement.removeEventListener('wheel', handleWheel);
       renderer.domElement.removeEventListener('mousedown', handleMouseDown);
       document.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseup', handleMouseUp);
