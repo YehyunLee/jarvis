@@ -1,0 +1,49 @@
+{
+  "colorGroups": [
+    {
+      "query": "path:\"00 Overview\"",
+      "color": {
+        "a": 1,
+        "rgb": 65527
+      }
+    },
+    {
+      "query": "path:\"10 Architecture\"",
+      "color": {
+        "a": 1,
+        "rgb": 8257528
+      }
+    },
+    {
+      "query": "path:\"20 Components\"",
+      "color": {
+        "a": 1,
+        "rgb": 16722902
+      }
+    },
+    {
+      "query": "path:\"30 Flows\"",
+      "color": {
+        "a": 1,
+        "rgb": 16757575
+      }
+    },
+    {
+      "query": "path:\"40 Decisions\"",
+      "color": {
+        "a": 1,
+        "rgb": 10194175
+      }
+    },
+    {
+      "query": "path:\"50 Operations\"",
+      "color": {
+        "a": 1,
+        "rgb": 16727100
+      }
+    }
+  ],
+  "showTags": false,
+  "showAttachments": false,
+  "hideUnresolved": false
+}

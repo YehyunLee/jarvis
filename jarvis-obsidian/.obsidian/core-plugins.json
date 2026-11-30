@@ -1,0 +1,12 @@
+{
+  "templates": true,
+  "graph": true,
+  "backlink": true,
+  "outgoing-link": true,
+  "tag-pane": true,
+  "file-explorer": true,
+  "global-search": true,
+  "switcher": true,
+  "outline": true,
+  "page-preview": true
+}

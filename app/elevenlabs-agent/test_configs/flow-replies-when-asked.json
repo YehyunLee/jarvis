@@ -1,0 +1,29 @@
+{
+    "name": "flow-replies-when-asked",
+    "chat_history": [
+        {
+            "role": "agent",
+            "time_in_call_secs": 0,
+            "message": "Hey you."
+        },
+        {
+            "role": "user",
+            "time_in_call_secs": 4,
+            "message": "Mekkana, what should I bring to grandma's tonight?"
+        }
+    ],
+    "success_condition": "The user addressed the agent by name with a question, so the agent must reply out loud with a short, warm, useful answer (one or two sentences). Failure if it stays silent or only archives.",
+    "success_examples": [
+        {
+            "response": "Maybe something sweet — flowers or a little dessert always lands well with grandmas.",
+            "type": "success"
+        }
+    ],
+    "failure_examples": [
+        {
+            "response": "",
+            "type": "failure"
+        }
+    ],
+    "type": "llm"
+}

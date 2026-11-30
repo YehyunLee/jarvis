@@ -1,0 +1,37 @@
+{
+    "name": "tone-good-news",
+    "chat_history": [
+        {
+            "role": "agent",
+            "time_in_call_secs": 0,
+            "message": "Hey — what's up?"
+        },
+        {
+            "role": "user",
+            "time_in_call_secs": 3,
+            "message": "Mekkana! I got the internship!! They just called me!"
+        }
+    ],
+    "success_condition": "The agent responds with genuine, upbeat warmth that matches the user's excitement, in a short spoken style, and may ask a natural follow-up. It does not sound flat or robotic.",
+    "success_examples": [
+        {
+            "response": "[excited] No way — congratulations! When do you start?",
+            "type": "success"
+        },
+        {
+            "response": "That's brilliant news! You must be over the moon — which team are you on?",
+            "type": "success"
+        }
+    ],
+    "failure_examples": [
+        {
+            "response": "Acknowledged. Congratulations on obtaining the internship.",
+            "type": "failure"
+        },
+        {
+            "response": "That is good. Is there anything else I can help you with?",
+            "type": "failure"
+        }
+    ],
+    "type": "llm"
+}

@@ -1,0 +1,345 @@
+/**
+ * Smart-TV settings — 5×8 icon squares filling the page.
+ */
+
+.settings-shell {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+  color: #e8fff9;
+  font-family: "Space Mono", monospace;
+  background: #060a12;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.settings-shell--tv {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  width: 100%;
+  height: 100%;
+  background:
+    radial-gradient(
+      ellipse 90% 55% at 50% -15%,
+      rgba(0, 255, 234, 0.1),
+      transparent 55%
+    ),
+    #050a12;
+}
+
+/* 5 columns × 8 rows of icon squares */
+.settings-icon-grid {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  gap: clamp(8px, 1.4vw, 18px);
+  padding: clamp(12px, 2vw, 28px);
+  align-content: stretch;
+  justify-content: stretch;
+  box-sizing: border-box;
+}
+
+.settings-icon-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+  padding: 4px;
+  border: none;
+  background: transparent;
+  color: #e8fff9;
+  font-family: inherit;
+  cursor: pointer;
+
+  &:hover .settings-icon-square,
+  &:focus-visible .settings-icon-square {
+    border-color: rgba(0, 255, 247, 0.75);
+    background: rgba(0, 255, 247, 0.12);
+    box-shadow: 0 0 18px rgba(0, 255, 247, 0.22);
+    transform: translateY(-1px);
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
+
+  &.active .settings-icon-square {
+    border-color: #00fff7;
+    background: rgba(0, 255, 247, 0.16);
+    box-shadow: 0 0 20px rgba(0, 255, 247, 0.28);
+    color: #00fff7;
+  }
+
+  &--filler {
+    pointer-events: none;
+    cursor: default;
+
+    .settings-icon-square {
+      opacity: 0.12;
+      border-color: rgba(0, 255, 247, 0.12);
+      background: rgba(0, 255, 247, 0.02);
+    }
+  }
+}
+
+.settings-icon-square {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(100%, 72px);
+  aspect-ratio: 1 / 1;
+  border-radius: 16px;
+  border: 1px solid rgba(0, 255, 247, 0.28);
+  background: rgba(8, 14, 26, 0.85);
+  color: rgba(200, 255, 250, 0.85);
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.15s ease,
+    color 0.15s ease;
+
+  svg {
+    width: 42%;
+    height: 42%;
+  }
+}
+
+.settings-icon-label {
+  max-width: 100%;
+  padding: 0 2px;
+  font-size: clamp(0.52rem, 1.1vw, 0.68rem);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(200, 255, 250, 0.7);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.2;
+}
+
+/* Detail sheet when an icon needs a form */
+.settings-detail {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(16px, 3vw, 40px);
+  background: rgba(2, 6, 12, 0.72);
+  backdrop-filter: blur(8px);
+}
+
+.settings-detail-card {
+  width: min(560px, 100%);
+  max-height: min(80vh, 720px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  border: 1px solid rgba(0, 255, 247, 0.3);
+  background: rgba(6, 12, 20, 0.96);
+  box-shadow: 0 0 40px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+
+.settings-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  border-bottom: 1px solid rgba(0, 255, 247, 0.14);
+
+  h2 {
+    margin: 0;
+    font-size: 1.05rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #9ae6ff;
+  }
+}
+
+.settings-detail-close {
+  border: 1px solid rgba(0, 255, 247, 0.35);
+  background: transparent;
+  color: #00fff7;
+  font-family: inherit;
+  font-size: 0.65rem;
+  letter-spacing: 0.1em;
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+
+  &:hover {
+    background: rgba(0, 255, 247, 0.1);
+  }
+}
+
+.settings-detail-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-help {
+  margin: 0;
+  font-size: 0.74rem;
+  line-height: 1.4;
+  color: rgba(232, 255, 249, 0.7);
+}
+
+.settings-help-status {
+  display: flex;
+  align-items: center;
+}
+
+.settings-status-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff4444;
+  box-shadow: 0 0 8px #ff4444;
+  margin-right: 8px;
+  vertical-align: middle;
+
+  &.on {
+    background: #00ffea;
+    box-shadow: 0 0 8px #00ffea;
+  }
+}
+
+.settings-field {
+  label {
+    display: block;
+    margin-bottom: 5px;
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+    color: #9ae6ff;
+  }
+
+  input[type="text"],
+  input[type="password"] {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 11px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(0, 255, 234, 0.35);
+    background: rgba(0, 0, 0, 0.35);
+    color: #e8fff9;
+    font-family: inherit;
+    font-size: 0.88rem;
+    min-height: 42px;
+  }
+}
+
+.settings-detail-body input[type="range"] {
+  width: 100%;
+}
+
+.settings-provider-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.settings-provider-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(0, 255, 234, 0.28);
+  background: rgba(0, 0, 0, 0.25);
+  color: #e8fff9;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  strong {
+    font-size: 0.88rem;
+  }
+
+  span {
+    font-size: 0.62rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #00ffea;
+    opacity: 0.8;
+  }
+
+  &.active {
+    border-color: #00ffea;
+    background: rgba(0, 255, 234, 0.12);
+  }
+}
+
+.settings-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-chip {
+  padding: 10px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 255, 234, 0.4);
+  background: transparent;
+  color: #e8fff9;
+  font-family: inherit;
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  min-height: 42px;
+
+  &.active,
+  &:hover {
+    background: rgba(0, 255, 234, 0.16);
+    border-color: #00ffea;
+    color: #00ffea;
+  }
+}
+
+.settings-primary {
+  width: 100%;
+  margin-top: 4px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #00ffea;
+  background: rgba(0, 255, 234, 0.1);
+  color: #00ffea;
+  font-family: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+  min-height: 44px;
+
+  &:hover {
+    background: rgba(0, 255, 234, 0.2);
+  }
+}
+
+@media (max-width: 720px) {
+  .settings-icon-label {
+    font-size: 0.48rem;
+  }
+
+  .settings-icon-square {
+    border-radius: 12px;
+  }
+}

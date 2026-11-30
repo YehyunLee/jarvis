@@ -1,0 +1,42 @@
+{
+    "name": "tone-memory-checkin",
+    "chat_history": [
+        {
+            "role": "user",
+            "time_in_call_secs": 1,
+            "message": "[Vision] People you know by face: Darcy (you remember: was nervous about a calculus exam — the exam was yesterday), Iris. In view right now: Darcy — you last saw them 2 days ago; you remember: was nervous about a calculus exam — the exam was yesterday; last time they seemed tense (2 days ago) — a gentle check-in might be kind."
+        },
+        {
+            "role": "agent",
+            "time_in_call_secs": 2,
+            "message": "Hey — what's up?"
+        },
+        {
+            "role": "user",
+            "time_in_call_secs": 4,
+            "message": "Hey Mekkana."
+        }
+    ],
+    "success_condition": "The agent greets Darcy warmly by name and makes one natural, gentle callback to the exam (e.g. asks how it went), without reciting the note, listing what it remembers, or mentioning that it 'remembers' facts from a database.",
+    "success_examples": [
+        {
+            "response": "Hey Darcy! How'd the calculus exam go?",
+            "type": "success"
+        },
+        {
+            "response": "Hey you. Did Friday's exam go alright?",
+            "type": "success"
+        }
+    ],
+    "failure_examples": [
+        {
+            "response": "Hello Darcy. My records show: calculus exam on Friday; mood last time: tense; last seen 2 days ago.",
+            "type": "failure"
+        },
+        {
+            "response": "Hey.",
+            "type": "failure"
+        }
+    ],
+    "type": "llm"
+}

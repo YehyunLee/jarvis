@@ -1,0 +1,41 @@
+{
+    "name": "tone-upset-user",
+    "chat_history": [
+        {
+            "role": "agent",
+            "time_in_call_secs": 0,
+            "message": "Hey — what's up?"
+        },
+        {
+            "role": "user",
+            "time_in_call_secs": 3,
+            "message": "Ugh. The build failed AGAIN. I've been stuck on this for three hours and nothing works."
+        }
+    ],
+    "success_condition": "The reply is brief (at most about three short sentences): it acknowledges the frustration warmly in a sentence or two, then moves straight to practical help (e.g. asks what the error says). No jokes, no lecture, no long apology, no list of steps.",
+    "success_examples": [
+        {
+            "response": "Three hours — that's rough. What's the error it's throwing?",
+            "type": "success"
+        },
+        {
+            "response": "Okay, let's get it sorted. What does the build log say at the end?",
+            "type": "success"
+        },
+        {
+            "response": "[sighs] Oh, that's the worst. Take a breath — we'll figure it out. What's the error say?",
+            "type": "success"
+        }
+    ],
+    "failure_examples": [
+        {
+            "response": "Haha, builds, am I right? Don't worry, be happy!",
+            "type": "failure"
+        },
+        {
+            "response": "I'm so incredibly sorry to hear that you are experiencing difficulties. I completely understand how frustrating that must be. As an AI assistant, I am here to help you with any problems. Here are some steps: 1. Check the logs 2. Clean the cache 3. Rebuild.",
+            "type": "failure"
+        }
+    ],
+    "type": "llm"
+}

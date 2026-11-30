@@ -1,0 +1,29 @@
+{
+  "name": "render_html_file",
+  "description": "Display a complete HTML document as a spatial AR panel in front of the user. Prefer this for visual answers. At most 3 panels on screen.",
+  "type": "client",
+  "expects_response": true,
+  "response_timeout_secs": 30,
+  "parameters": {
+    "type": "object",
+    "description": "Panel content",
+    "required": ["html_file"],
+    "properties": {
+      "html_file": {
+        "type": "string",
+        "description": "Full HTML document including html/head/body. JARVIS neon aesthetic."
+      },
+      "title": {
+        "type": "string",
+        "description": "Short panel title"
+      },
+      "panel": {
+        "type": "string",
+        "description": "Optional preset: weather | news | stats | help | calendar"
+      }
+    }
+  },
+  "dynamic_variables": {
+    "dynamic_variable_placeholders": {}
+  }
+}
