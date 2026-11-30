@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { FiGlobe, FiInfo, FiLayers, FiMic, FiMonitor, FiSearch, FiWifi, FiX } from "react-icons/fi";
+import { FiGlobe, FiInfo, FiLayers, FiRadio, FiMic, FiMonitor, FiSearch, FiWifi, FiX } from "react-icons/fi";
 import type { IconType } from "react-icons";
 import { agentWSClient } from "../../lib/agent-ws-client";
 import { getUi, onUi, setUi } from "../../lib/hud-bus";
@@ -28,7 +28,7 @@ export type AgentConfigPanelProps = {
   variant?: "tv" | "page";
 };
 
-type SectionId = "voice" | "connection" | "display" | "panels" | "browser" | "about";
+type SectionId = "channels" | "voice" | "connection" | "display" | "panels" | "browser" | "about";
 
 /** One setting: a title, a line of explanation, and its control */
 function Row({ title, desc, children, q }: { title: string; desc?: string; children?: ReactNode; q: string }) {
@@ -48,7 +48,7 @@ export function AgentConfigPanel({ onBack, provider, onProviderChange, credentia
   const def = getVoiceProviderDef(provider);
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
-  const [active, setActive] = useState<SectionId>("voice");
+  const [active, setActive] = useState<SectionId>("channels");
   const scroller = useRef<HTMLDivElement>(null);
   const refs = useRef<Partial<Record<SectionId, HTMLElement | null>>>({});
 
@@ -58,6 +58,13 @@ export function AgentConfigPanel({ onBack, provider, onProviderChange, credentia
   );
   const [draft, setDraft] = useState<VoiceCredentials>(credentials);
   const [uiSettings, setUiSettings] = useState(() => getUi().settings);
+  // The Agent's channels (Vision · Voice · Text) — switches live in the backend's site settings
+  const [channels, setChannels] = useState<Record<string, unknown>>({});
+  useEffect(() => agentWSClient.onSite((site) => setChannels({ ...((site.ui.settings as Record<string, unknown>) || {}) })), []);
+  const setChannel = (key: string, on: boolean) => {
+    setChannels((c) => ({ ...c, [key]: on }));
+    agentWSClient.sendUiPatch({ settings: { [key]: on } });
+  };
   useEffect(() => onUi((u) => setUiSettings(u.settings)), []);
   const { textScale, layoutMode } = uiSettings;
   const [connected, setConnected] = useState(agentWSClient.isConnected());
@@ -113,6 +120,7 @@ export function AgentConfigPanel({ onBack, provider, onProviderChange, credentia
 
   const sections = useMemo(() => {
     const list: { id: SectionId; label: string; Icon: IconType }[] = [
+      { id: "channels", label: "Channels", Icon: FiRadio },
       { id: "voice", label: "Voice & keys", Icon: FiMic },
       { id: "connection", label: "Connection", Icon: FiWifi },
       { id: "display", label: "Display", Icon: FiMonitor },
@@ -190,6 +198,23 @@ export function AgentConfigPanel({ onBack, provider, onProviderChange, credentia
 
         <div className="cs-main" ref={scroller}>
           <div className="cs-column">
+            {section(
+              "channels",
+              "Channels",
+              <>
+                <Row q={q} title="Voice" desc={`Talk with ${name} out loud — wake word, look-to-talk and live voice. Off: nothing starts a voice session.`}>
+                  <div className="cs-seg">
+                    {[true, false].map((on) => (
+                      <button key={String(on)} type="button" className={(channels.voice_channel !== false) === on ? "on" : ""} onClick={() => setChannel("voice_channel", on)}>
+                        {on ? "On" : "Off"}
+                      </button>
+                    ))}
+                  </div>
+                </Row>
+                <Row q={q} title="Vision" desc={`What ${name} sees — faces, who's here, person cards. Always on (no switch yet).`} />
+                <Row q={q} title="Text" desc={`Typed chat with ${name}. Always on (no switch yet).`} />
+              </>
+            )}
             {section(
               "voice",
               "Voice & keys",
