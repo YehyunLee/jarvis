@@ -1,0 +1,14 @@
+# Netlify builds the HUD (the React frontend) only — the backend, models and
+# desktop app run on the home machine, not here.
+[build]
+  base = "app/frontend"
+  command = "npm ci && npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

@@ -1,0 +1,15 @@
+# Netlify was first set up with base directory "jarvis" (the old Create React App
+# frontend). The frontend now lives in app/frontend; this file points an
+# unchanged Netlify site at it. Once the site's base directory is cleared in the
+# Netlify dashboard, the repo-root netlify.toml takes over and this folder can go.
+[build]
+  command = "cd ../app/frontend && npm ci && npm run build"
+  publish = "../app/frontend/dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

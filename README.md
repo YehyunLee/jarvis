@@ -2,6 +2,8 @@
 
 A spatial computing platform that lets an AI agent place, move, and manage HTML windows floating in 3D world space — visible through a webcam on desktop or real AR (WebXR) on Android/iPad.
 
+**Live site:** https://jarvis.alphastone.ai/ (the web HUD, hosted on Netlify — see [Deploying the web HUD](#deploying-the-web-hud-netlify))
+
 Think of it as an **operating system for augmented reality**: windows exist in 3D space, persist their positions, and are driven by a backend agent rather than a human clicking around a 2D desktop.
 
 ---
@@ -173,3 +175,20 @@ This is the scaffolding for a **spatial AI operating system**:
 - The CSV/JSON persistence layer is a lightweight scene graph that survives restarts and can be queried by any tool.
 
 The eventual shape is closer to a **spatial shell** than a traditional AR app: the OS manages window placement and input routing; agents provide the content.
+
+---
+
+## Deploying the web HUD (Netlify)
+
+The original site, https://jarvis.alphastone.ai/, is the React HUD (`app/frontend`) built by Netlify. Only the frontend is hosted there; the backend, models and desktop app run on the home machine.
+
+Build settings live in the repo, so they don't depend on the Netlify dashboard:
+
+| File | Used when Netlify's base directory is |
+| --- | --- |
+| `netlify.toml` (repo root) | empty (recommended) |
+| `app/frontend/netlify.toml` | `app/frontend` |
+| `jarvis/netlify.toml` | `jarvis` (the pre-July-2026 layout the site was first set up with) |
+
+All three run `npm ci && npm run build` in `app/frontend` and publish `app/frontend/dist`. Before pushing frontend dependency changes, check the clean install still works: `cd app/frontend && npm ci && npm run build` (the lock file must match `package.json`).
+

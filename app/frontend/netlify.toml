@@ -1,4 +1,11 @@
-# netlify.toml
+# Used when Netlify's base directory is app/frontend (see the repo-root netlify.toml)
+[build]
+  command = "npm ci && npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
 [[redirects]]
   from = "/*"
   to = "/index.html"
