@@ -1690,8 +1690,25 @@ const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
     // Capability-driven AR: WebXR when available, else webcam. Never show "AR NOT SUPPORTED".
     let arButton: HTMLElement | null = null;
 
+    // Vision channel (Settings → Channels): off → the camera itself is off, not
+    // just ignored. Backend site settings are the source of truth.
+    let visionOn = true;
+    let webcamWanted = false; // this display uses the webcam (not WebXR)
+    let webcamStarting = false;
+    const stopWebcam = () => {
+      if (videoRef.current?.srcObject) {
+        (videoRef.current.srcObject as MediaStream).getTracks().forEach((t) => t.stop());
+        videoRef.current.srcObject = null;
+        videoRef.current.style.display = "none";
+      }
+      props.onCameraStream?.(null);
+    };
+
     const startWebcamPassthrough = async () => {
+      webcamWanted = true;
+      if (!visionOn || webcamStarting || videoRef.current?.srcObject) return;
       if (!navigator.mediaDevices?.getUserMedia) return;
+      webcamStarting = true;
       try {
         const constraints = {
           video: {
@@ -1701,15 +1718,28 @@ const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
           },
         };
         const stream = await navigator.mediaDevices.getUserMedia(constraints);
-        if (!videoRef.current) return;
+        if (!videoRef.current || !visionOn) {
+          stream.getTracks().forEach((t) => t.stop()); // switched off while starting
+          return;
+        }
         videoRef.current.srcObject = stream;
         videoRef.current.style.display = "block";
         props.onCameraStream?.(stream);
       } catch {
         console.warn("[ARScene] Camera unavailable, running without video background");
         props.onCameraStream?.(null);
+      } finally {
+        webcamStarting = false;
       }
     };
+    const offVisionChannel = agentWSClient.onSite((site) => {
+      const on = (site.ui.settings as Record<string, unknown> | undefined)?.vision_channel !== false;
+      if (on === visionOn) return;
+      visionOn = on;
+      console.log(`[ARScene] vision channel ${on ? "on — camera starting" : "off — camera stopped"}`);
+      if (!on) stopWebcam();
+      else if (webcamWanted) void startWebcamPassthrough();
+    });
 
     // Floating aim / gaze ball in front of the camera (restored HUD marker)
     {
@@ -2435,6 +2465,7 @@ const ARScene = React.forwardRef<ARSceneHandles, ARSceneProps>((props, ref) => {
       if (currentMount.contains(renderer.domElement)) {
         currentMount.removeChild(renderer.domElement);
       }
+      offVisionChannel();
       // Stop webcam tracks
       if (videoRef.current?.srcObject) {
         (videoRef.current.srcObject as MediaStream).getTracks().forEach(t => t.stop());

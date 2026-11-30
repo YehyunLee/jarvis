@@ -211,7 +211,7 @@ export function AgentConfigPanel({ onBack, provider, onProviderChange, credentia
                     ))}
                   </div>
                 </Row>
-                <Row q={q} title="Vision" desc={`What ${name} sees — faces, who's here, person cards. Off: camera frames stop at the backend; she can't see.`}>
+                <Row q={q} title="Vision" desc={`What ${name} sees — faces, who's here, person cards. Off: the camera turns off and she can't see.`}>
                   <div className="cs-seg">
                     {[true, false].map((on) => (
                       <button key={String(on)} type="button" className={(channels.vision_channel !== false) === on ? "on" : ""} onClick={() => setChannel("vision_channel", on)}>
