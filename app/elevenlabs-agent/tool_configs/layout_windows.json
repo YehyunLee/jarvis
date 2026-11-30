@@ -1,0 +1,24 @@
+{
+  "name": "layout_windows",
+  "description": "Arrange spatial AR panels: arc (frontal), ring (around user), or free.",
+  "type": "client",
+  "expects_response": true,
+  "response_timeout_secs": 15,
+  "parameters": {
+    "type": "object",
+    "description": "Layout options",
+    "properties": {
+      "mode": {
+        "type": "string",
+        "description": "arc | ring | free"
+      },
+      "radius": {
+        "type": "number",
+        "description": "Layout radius in meters"
+      }
+    }
+  },
+  "dynamic_variables": {
+    "dynamic_variable_placeholders": {}
+  }
+}

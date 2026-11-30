@@ -1,0 +1,37 @@
+{
+    "name": "tone-audio-tags-sparing",
+    "chat_history": [
+        {
+            "role": "agent",
+            "time_in_call_secs": 0,
+            "message": "Hey — what's up?"
+        },
+        {
+            "role": "user",
+            "time_in_call_secs": 3,
+            "message": "Tell me something funny."
+        }
+    ],
+    "success_condition": "The reply is a short, light joke or witty line. It uses at most ONE square-bracket voice cue such as [chuckles] or [laughs] (or none), never stacks cues, and contains no other stage directions like *smiles* or (laughing).",
+    "success_examples": [
+        {
+            "response": "[chuckles] I'd tell you a UDP joke, but you might not get it.",
+            "type": "success"
+        },
+        {
+            "response": "Why did the scarecrow win an award? He was outstanding in his field.",
+            "type": "success"
+        }
+    ],
+    "failure_examples": [
+        {
+            "response": "[laughs] [chuckles] [excited] Okay okay [laughs] here's one [whispers] ...",
+            "type": "failure"
+        },
+        {
+            "response": "*smiles warmly* (laughing) Here is a joke for you!",
+            "type": "failure"
+        }
+    ],
+    "type": "llm"
+}

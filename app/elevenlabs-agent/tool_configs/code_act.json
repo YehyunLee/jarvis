@@ -1,0 +1,24 @@
+{
+  "name": "code_act",
+  "description": "Your one tool. Whenever they want something done, shown, changed, remembered, corrected, looked up or worked out — or you need to check something (who's here, what was said earlier, how the computer is doing, what you're working on) — pass what they want in plain words as query, with who and what it's about. Background subagents decide how and do it. Quick things come straight back; longer work returns 'working on it' and the result arrives later as a [Task …] message.",
+  "type": "client",
+  "expects_response": true,
+  "response_timeout_secs": 20,
+  "parameters": {
+    "type": "object",
+    "description": "code_act arguments",
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "what they want, in plain words (who and what it's about)"
+      }
+    },
+    "required": [
+      "query"
+    ]
+  },
+  "dynamic_variables": {
+    "dynamic_variable_placeholders": {}
+  },
+  "pre_tool_speech": "auto"
+}

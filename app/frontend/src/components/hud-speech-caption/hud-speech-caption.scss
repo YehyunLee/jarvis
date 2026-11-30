@@ -1,0 +1,61 @@
+@import "../../styles/jarvis-theme.scss";
+
+/* HUD-only speaking status — hidden when jarvis-stage is parked */
+.hud-speech-caption {
+  position: absolute;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 32;
+  width: min(720px, 86vw);
+  pointer-events: none;
+  text-align: center;
+  font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  animation: hud-speech-in 0.28s ease-out;
+}
+
+.hud-speech-caption-tag {
+  display: block;
+  margin-bottom: 6px;
+  font-family: var(--jarvis-mono, "Space Mono", monospace);
+  font-size: 0.48rem;
+  letter-spacing: 0.28em;
+  color: rgba(0, 255, 247, 0.55);
+  text-shadow: 0 0 8px rgba(0, 255, 247, 0.35);
+}
+
+.hud-speech-caption-text {
+  margin: 0;
+  padding: 10px 18px 12px;
+  font-size: clamp(0.85rem, 2.1vw, 1.1rem);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+  color: #f2fffe;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+  background: rgba(4, 12, 16, 0.82);
+  border: 1px solid rgba(0, 255, 247, 0.28);
+  border-radius: 12px;
+  backdrop-filter: blur(8px);
+}
+
+@keyframes hud-speech-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 720px) {
+  .hud-speech-caption {
+    top: 44px;
+    width: min(92vw, 520px);
+  }
+
+  .hud-speech-caption-text {
+    font-size: 0.82rem;
+    padding: 8px 12px 10px;
+  }
+}

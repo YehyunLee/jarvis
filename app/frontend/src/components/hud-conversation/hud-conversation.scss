@@ -1,0 +1,126 @@
+/**
+ * HUD glanceable chat — bubbles, not terminal logs.
+ */
+
+.hud-conversation {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-width: 220px;
+  pointer-events: auto;
+  font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+}
+
+.hud-conversation-title {
+  font-family: var(--jarvis-mono, "Space Mono", monospace);
+  font-size: 0.58rem;
+  letter-spacing: 0.2em;
+  color: #9ef6ff;
+  text-shadow: 0 0 6px rgba(0, 255, 247, 0.35);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  &::before {
+    content: "";
+    width: 5px;
+    height: 5px;
+    border: 1px solid #9ef6ff;
+    transform: rotate(45deg);
+    box-shadow: 0 0 5px rgba(0, 255, 247, 0.45);
+  }
+}
+
+.hud-conversation-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 148px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 8px;
+  border-radius: 12px;
+  background: rgba(4, 10, 16, 0.72);
+  box-shadow: inset 0 0 0 1px rgba(0, 255, 247, 0.14);
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.hud-conversation-empty {
+  margin: auto;
+  font-size: 0.72rem;
+  color: rgba(180, 230, 235, 0.45);
+  font-style: italic;
+  text-align: center;
+  padding: 12px;
+}
+
+.hud-conversation-row {
+  display: flex;
+  width: 100%;
+
+  &--user {
+    justify-content: flex-end;
+  }
+
+  &--assistant {
+    justify-content: flex-start;
+  }
+}
+
+.hud-conversation-bubble {
+  max-width: 92%;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 10px 8px;
+  border-radius: 12px;
+  line-height: 1.35;
+}
+
+.hud-conversation-row--user .hud-conversation-bubble {
+  background: rgba(0, 255, 247, 0.16);
+  border: 1px solid rgba(0, 255, 247, 0.28);
+  border-bottom-right-radius: 4px;
+  align-items: flex-end;
+}
+
+.hud-conversation-row--assistant .hud-conversation-bubble {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom-left-radius: 4px;
+  align-items: flex-start;
+}
+
+.hud-conversation-who {
+  font-size: 0.58rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
+}
+
+.hud-conversation-row--user .hud-conversation-who {
+  color: #7dfff8;
+}
+
+.hud-conversation-row--assistant .hud-conversation-who {
+  color: #9ec8ff;
+}
+
+.hud-conversation-text {
+  font-size: 0.78rem;
+  color: #eefcf8;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Wider stack when chat bubbles are present */
+.hud-log-stack:has(.hud-conversation) {
+  width: min(280px, 48vw);
+  max-width: min(280px, 48vw);
+}

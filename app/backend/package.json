@@ -1,0 +1,23 @@
+{
+  "name": "jarvis-agent-backend",
+  "version": "1.0.0",
+  "description": "WebSocket agent backend for JARVIS AR Assistant",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "keywords": [
+    "agent",
+    "websocket",
+    "jarvis",
+    "ar"
+  ],
+  "author": "DKK",
+  "license": "MIT",
+  "dependencies": {
+    "hnswlib-node": "^3.0.0",
+    "playwright-core": "^1.65.1",
+    "ws": "^8.14.2"
+  }
+}
