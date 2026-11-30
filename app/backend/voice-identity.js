@@ -130,18 +130,9 @@ class VoiceIdentity {
     if (prev?.uid !== person.uid) {
       const face = this.soleFace();
       console.log(`[Voices] speaker → ${person.name || person.uid} (${why})`);
-      // Only worth telling the agent when the camera doesn't already say it
-      if (!face || face.uid !== person.uid) {
-        const m = this.faces.memoryOf(person);
-        this.cortex.send(
-          "voice",
-          m?.name
-            ? `The voice you're hearing is ${m.name}'s${face ? ` (even though ${face.name || "someone else"} is the face in view)` : ""}.`
-            : `You're hearing a voice you don't have a name for yet.`,
-          "Voice"
-        );
-      }
     }
+    // Hearing them loads their profile, the same one seeing them does
+    this.cortex.heardPerson?.(person.uid, { faceInView: this.soleFace() });
   }
 
   /** One speech clip from the live conversation */

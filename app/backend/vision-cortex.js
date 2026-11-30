@@ -16,6 +16,7 @@
 const ARRIVE_MS = 1200; // steady this long before we say someone is here
 const LEAVE_MS = 8000; // gone this long before we say they left
 const TICK_MS = 1000;
+const HEARD_TTL_MS = 10 * 60 * 1000; // a voice-loaded profile stays loaded this long after they last spoke
 
 function ago(iso) {
   if (!iso) return null;
@@ -58,6 +59,8 @@ class VisualCortex {
     /** uid → { firstSeen, lastSeen, announced } */
     this.present = new Map();
     this.unknownSince = 0;
+    /** uid → last time their profile was loaded by VOICE (not on camera) */
+    this.heard = new Map();
     this.timer = setInterval(() => this.tick(), TICK_MS);
     this.timer.unref?.();
   }
@@ -86,6 +89,11 @@ class VisualCortex {
         p.announced = true;
         const m = this.faces.memoryOf(this.faces.people.get(uid));
         if (!m) continue;
+        const heardAt = this.heard.get(uid);
+        if (m.name && heardAt && now - heardAt < HEARD_TTL_MS) {
+          this.send("arrive", `${m.name} — whose voice you've been hearing — is now on camera too.`);
+          continue; // profile already loaded by voice
+        }
         const line = m.met_just_now
           ? `A new person just came into view — you've never seen them before; a photo of them was saved. If it feels natural, say hi and ask their name, then save it with code_act (action name_face).`
           : `${describePerson(m, " just came into view")}.${m.name ? " Greet them like you know them if it fits — don't recite this." : " If it feels natural, ask their name and save it with code_act (action name_face)."}`;
@@ -101,6 +109,33 @@ class VisualCortex {
         }
       }
     }
+  }
+
+  /** Is this person's profile already loaded (on camera, or recently by voice)? */
+  loaded(uid) {
+    if (this.present.get(uid)?.announced) return true;
+    const t = this.heard.get(uid);
+    return !!t && Date.now() - t < HEARD_TTL_MS;
+  }
+
+  /**
+   * Recognised by VOICE. Face and voice are one person: hearing them loads the same
+   * profile seeing them does (name, memories, last visit, mood, how to talk with
+   * them) — once, unless they're already loaded by face.
+   */
+  heardPerson(uid, { faceInView = null } = {}) {
+    const person = this.faces.people.get(uid);
+    const m = this.faces.memoryOf(person);
+    if (!m) return;
+    const was = this.heard.get(uid);
+    this.heard.set(uid, Date.now());
+    if (this.present.get(uid)?.announced) return; // face already loaded them
+    if (was && Date.now() - was < HEARD_TTL_MS) return; // already loaded by voice
+    const where = faceInView && faceInView.uid !== uid ? ` (${faceInView.name || "someone else"} is the face on camera)` : "";
+    const line = m.name
+      ? `${describePerson(m, ` is the one speaking — you know their voice`)}${where}. Talk with them like you know them — don't recite this.`
+      : `You're hearing a voice you don't have a name for yet${where}. If it feels natural, ask who's speaking and save it with code_act (action name_face).`;
+    this.send("voice", line, "Voice");
   }
 
   /** Something changed about a person (name or note) — tell the agent */
@@ -119,8 +154,8 @@ class VisualCortex {
         return notes.length ? `${p.name} (you remember: ${notes.join("; ")})` : p.name;
       });
     const unnamed = this.faces.people.size - named.length;
-    let text = named.length ? `People you know by face: ${named.join(", ")}.` : "You don't know anyone by name yet.";
-    if (unnamed) text += ` Plus ${unnamed} face${unnamed === 1 ? "" : "s"} you've seen but don't have a name for.`;
+    let text = named.length ? `People you know (by face and/or voice): ${named.join(", ")}.` : "You don't know anyone by name yet.";
+    if (unnamed) text += ` Plus ${unnamed} ${unnamed === 1 ? "person" : "people"} you've seen or heard but don't have a name for.`;
     return text;
   }
 

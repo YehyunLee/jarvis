@@ -620,6 +620,12 @@ function cardMemories(card, inViewList) {
     .sort((a, b) => b[1] - a[1])
     .map(([uid]) => faces.memoryOf(faces.people.get(uid)))
     .filter(Boolean);
+  // Face and voice are one person: whoever is talking (known by voice) belongs on the card too
+  const sp = voices.currentSpeaker();
+  if (sp && !best.has(sp.uid)) {
+    const m = faces.memoryOf(sp);
+    if (m) all.push(m);
+  }
   const named = all.filter((m) => m.name);
   return named.length ? named : all; // known names first; else whoever it has met
 }
@@ -1577,7 +1583,12 @@ wss.on("connection", (ws) => {
         const ms = mood.snapshot();
         const moodLine = ms.enabled && ms.mood !== "calm" ? ` [Mood] They seem ${ms.mood} right now.` : "";
         const sp = voices.currentSpeaker();
-        const voiceLine = sp?.name ? ` [Voice] ${sp.name} is the one who just woke you.` : "";
+        const inView = new Set(faces.inView().map((f) => f.face_uid).filter(Boolean));
+        const voiceLine = !sp?.name
+          ? ""
+          : inView.has(sp.uid)
+            ? ` [Voice] ${sp.name} is the one who just woke you.`
+            : ` [Voice] ${describePerson(faces.memoryOf(sp), " is the one who just woke you — you know their voice")}.`;
         const text = `[Vision] ${cortex.roster()} ${snap.text}${voiceLine}${moodLine}`;
         sendToClient(ws, { type: "vision_context", event: "snapshot", text, at: Date.now() });
         return;
