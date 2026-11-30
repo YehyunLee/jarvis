@@ -1,0 +1,269 @@
+@import "../../styles/jarvis-theme.scss";
+
+/**
+ * T-800 acquisition — Terminator machine-vision art.
+ * Magenta/red phosphor, wireframe figure, scrolling analysis.
+ * Only rendered when the agent (or user) opens acquisition.
+ */
+
+.hud-t800-acquire {
+  position: relative;
+  width: min(220px, 42vw);
+  max-height: min(58vh, 440px);
+  overflow: hidden;
+  z-index: 22;
+  padding: 10px 10px 12px;
+  pointer-events: auto;
+  font-family: var(--jarvis-mono);
+  color: rgba(255, 180, 190, 0.75);
+  background:
+    linear-gradient(180deg, rgba(40, 0, 8, 0.72), rgba(12, 0, 4, 0.78)),
+    repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(255, 40, 60, 0.04) 2px,
+      rgba(255, 40, 60, 0.04) 3px
+    );
+  border: 1px solid rgba(255, 60, 80, 0.45);
+  clip-path: var(--jarvis-chamfer);
+  box-shadow:
+    0 0 18px rgba(255, 40, 60, 0.18),
+    inset 0 0 24px rgba(255, 20, 40, 0.08);
+  animation: t800-in 0.35s ease;
+
+  &.locked {
+    border-color: rgba(255, 43, 214, 0.65);
+    box-shadow:
+      0 0 22px rgba(255, 43, 214, 0.28),
+      inset 0 0 28px rgba(255, 43, 214, 0.1);
+  }
+}
+
+.t800-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 8px;
+  letter-spacing: 0.14em;
+  font-size: 0.42rem;
+
+  .t800-brand {
+    color: rgba(255, 90, 100, 0.85);
+    text-shadow: 0 0 6px rgba(255, 40, 60, 0.4);
+  }
+
+  .t800-mode {
+    color: var(--jarvis-magenta);
+    letter-spacing: 0.22em;
+    font-size: 0.48rem;
+  }
+}
+
+.t800-schematic {
+  position: relative;
+  height: 132px;
+  margin-bottom: 8px;
+  border: 1px solid rgba(255, 60, 80, 0.28);
+  background: rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+
+.t800-wire {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: rgba(255, 70, 90, 0.85);
+  stroke-width: 1.2;
+  filter: drop-shadow(0 0 3px rgba(255, 40, 60, 0.55));
+
+  .t800-eye {
+    fill: var(--jarvis-magenta);
+    stroke: none;
+    animation: t800-blink 1.6s ease-in-out infinite;
+  }
+
+  .t800-scan {
+    stroke: rgba(255, 43, 214, 0.7);
+    stroke-width: 0.8;
+  }
+
+  .t800-grid {
+    stroke: rgba(255, 60, 80, 0.18);
+    stroke-width: 0.6;
+  }
+}
+
+.t800-brackets {
+  position: absolute;
+  inset: 6px;
+  pointer-events: none;
+
+  i {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    border-color: rgba(255, 43, 214, 0.7);
+    border-style: solid;
+  }
+
+  .tl {
+    top: 0;
+    left: 0;
+    border-width: 1.5px 0 0 1.5px;
+  }
+  .tr {
+    top: 0;
+    right: 0;
+    border-width: 1.5px 1.5px 0 0;
+  }
+  .bl {
+    bottom: 0;
+    left: 0;
+    border-width: 0 0 1.5px 1.5px;
+  }
+  .br {
+    bottom: 0;
+    right: 0;
+    border-width: 0 1.5px 1.5px 0;
+  }
+}
+
+.t800-scanline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 18%;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    rgba(255, 43, 214, 0.12),
+    transparent
+  );
+  animation: t800-sweep 2.4s linear infinite;
+  pointer-events: none;
+}
+
+.t800-readout {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 6px;
+  font-size: 0.46rem;
+  letter-spacing: 0.08em;
+}
+
+.t800-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+
+  em {
+    font-style: normal;
+    opacity: 0.55;
+  }
+
+  strong {
+    font-weight: 400;
+    color: rgba(255, 200, 210, 0.9);
+  }
+}
+
+.t800-scroll {
+  height: 52px;
+  overflow: hidden;
+  margin-bottom: 6px;
+  border-top: 1px solid rgba(255, 60, 80, 0.25);
+  border-bottom: 1px solid rgba(255, 60, 80, 0.25);
+  font-size: 0.4rem;
+  letter-spacing: 0.12em;
+  line-height: 1.55;
+  color: rgba(255, 100, 110, 0.7);
+  mask-image: linear-gradient(180deg, transparent, #000 20%, #000 80%, transparent);
+
+  span {
+    display: block;
+    animation: t800-roll 8s linear infinite;
+  }
+}
+
+.t800-match {
+  margin: 6px 0;
+  text-align: center;
+  letter-spacing: 0.32em;
+  font-size: 0.72rem;
+  color: rgba(255, 120, 130, 0.55);
+
+  &.on {
+    color: var(--jarvis-magenta);
+    text-shadow: 0 0 12px var(--jarvis-magenta-glow);
+    animation: jarvis-pulse 1.2s ease-in-out infinite;
+  }
+}
+
+.t800-cands {
+  font-size: 0.42rem;
+  letter-spacing: 0.08em;
+
+  .t800-cands-label {
+    letter-spacing: 0.16em;
+    color: rgba(255, 90, 100, 0.75);
+    margin-bottom: 4px;
+  }
+
+  .t800-cand {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    opacity: 0.45;
+    padding: 1px 0;
+
+    &.active {
+      opacity: 1;
+      color: var(--jarvis-magenta);
+      text-shadow: 0 0 6px var(--jarvis-magenta-glow);
+    }
+
+    em {
+      font-style: normal;
+      opacity: 0.7;
+    }
+  }
+}
+
+@keyframes t800-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes t800-sweep {
+  0% {
+    top: -20%;
+  }
+  100% {
+    top: 100%;
+  }
+}
+
+@keyframes t800-blink {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes t800-roll {
+  0% {
+    transform: translateY(0);
+  }
+  100% {
+    transform: translateY(-50%);
+  }
+}

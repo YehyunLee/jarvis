@@ -1,0 +1,42 @@
+{
+  "name": "set_site",
+  "type": "client",
+  "expects_response": true,
+  "response_timeout_secs": 15,
+  "description": "Control the screen. The backend owns everything shown; this changes it on every display. Pass only what should change. For panel flags use set_hud.",
+  "parameters": {
+    "type": "object",
+    "description": "Screen changes",
+    "properties": {
+      "page": {
+        "type": "string",
+        "description": "ar (home HUD) | chat | logs | vision | settings"
+      },
+      "rail_open": {
+        "type": "boolean",
+        "description": "Show the left menu ribbon on the home HUD"
+      },
+      "reset_panels": {
+        "type": "boolean",
+        "description": "Move every HUD panel back to its default spot"
+      },
+      "caption": {
+        "type": "string",
+        "description": "Text shown at the top of the HUD; empty string hides it"
+      },
+      "widget_visible": {
+        "type": "boolean",
+        "description": "false hides the code-act widget"
+      },
+      "layout_mode": {
+        "type": "string",
+        "description": "free | arc | ring — floating window layout"
+      },
+      "text_scale": {
+        "type": "number",
+        "description": "Text size 0.75–2.2"
+      }
+    },
+    "required": []
+  }
+}

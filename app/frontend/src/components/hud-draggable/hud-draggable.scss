@@ -1,0 +1,62 @@
+/* Full-viewport layer for chrome that sits outside .jarvis-hud */
+.hud-float-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 26;
+  pointer-events: none;
+
+  .hud-draggable {
+    pointer-events: auto;
+  }
+}
+
+.hud-draggable {
+  position: absolute;
+  z-index: 26;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+  max-width: min(92vw, 420px);
+
+  &.dragging {
+    cursor: grabbing;
+    z-index: 40;
+    opacity: 0.96;
+  }
+
+  &.hud-drag-compass {
+    max-width: min(72vw, 680px);
+    width: min(72vw, 680px);
+  }
+
+  /* Nested chrome: drop fixed anchors so the shell owns placement */
+  > .jarvis-hud-perception,
+  > .jarvis-hud-bio,
+  > .hud-log-stack,
+  > .hud-t800-acquire,
+  > .hud-sys-readout,
+  > .jarvis-hud-gauge,
+  > .jarvis-hud-feed,
+  > .jarvis-hud-compass,
+  > .jarvis-voice-scope-mount,
+  > .jarvis-minimap {
+    position: relative !important;
+    top: auto !important;
+    left: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    transform: none !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    max-height: none;
+  }
+
+  > .jarvis-hud-gauge {
+    height: 220px;
+    width: 48px;
+  }
+
+  > .jarvis-hud-compass {
+    width: 100%;
+  }
+}

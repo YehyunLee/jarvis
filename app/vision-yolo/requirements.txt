@@ -1,0 +1,12 @@
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+websockets>=12.0
+ultralytics>=8.3.0
+python-multipart>=0.0.12
+pillow>=10.0.0
+numpy>=1.26.0
+opencv-python-headless>=4.10.0
+transformers==4.46.3  # speech emotion (voice_emotion.py)
+openwakeword==0.6.0  # wake word (wake_word.py)
+onnxruntime==1.19.2
+faster-whisper==1.1.1  # name-based wake (transcribe.py)
