@@ -5,6 +5,8 @@
     "start": "node start.js",
     "dev": "node start.js --dev",
     "dev:https": "node start.js --https",
-    "build": "npm --prefix app/frontend run build"
+    "build": "npm --prefix app/frontend run build",
+    "app": "npm --prefix app/desktop start",
+    "app:dev": "npm --prefix app/desktop run dev"
   }
 }

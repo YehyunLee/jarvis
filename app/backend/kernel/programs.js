@@ -130,8 +130,11 @@ const programs = [
       const { runWebTask } = require("../web-agent");
       ctx.log(`browser task: ${task}`);
       ctx.send("on the web…");
-      const r = await runWebTask(String(task), { signal: ctx.signal, onStep: (s) => ctx.log(s) });
+      const r = await runWebTask(String(task), { signal: ctx.signal, onStep: (s) => ctx.log(s), by: ctx.pid });
       ctx.log(`steps: ${(r.steps || []).join(" → ")}`);
+      if (r.handoff) {
+        return { text: `Over to you: ${r.error}. It's open in the task browser on the right — I'll leave it there for you.`, url: r.url || null, handoff: true };
+      }
       if (!r.success) throw new Error(r.error || "browser task failed");
       let host = "";
       try {

@@ -42,14 +42,63 @@ function chromiumPath(provider) {
   throw new Error("no Chromium found — run `npx playwright-core install chromium` in app/backend");
 }
 
-async function context() {
+/* ── where the page lives: the desktop app's visible tab, else headless ──── */
+
+let cdpPromise = null; // Playwright attached to the desktop app over CDP
+
+async function desktop(provider) {
+  try {
+    const r = await fetch(`${provider.control_url}/health`, { signal: AbortSignal.timeout(600) });
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** A tab in the desktop app's task browser, driven over CDP */
+async function desktopPage(provider, by) {
+  const { chromium } = require("playwright-core");
+  if (cdpPromise) {
+    const b = await cdpPromise.catch(() => null);
+    if (!b?.isConnected()) cdpPromise = null;
+  }
+  if (!cdpPromise) {
+    cdpPromise = chromium.connectOverCDP(provider.cdp_url);
+    cdpPromise.then((b) => b.on("disconnected", () => (cdpPromise = null))).catch(() => (cdpPromise = null));
+  }
+  const browser = await cdpPromise;
+  const tab = await fetch(`${provider.control_url}/tabs`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ by }),
+  }).then((r) => r.json());
+  let page = null;
+  for (let i = 0; i < 50 && !page; i++) {
+    page = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes(tab.marker)) || null;
+    if (!page) await new Promise((r) => setTimeout(r, 100));
+  }
+  if (!page) throw new Error("the desktop task tab didn't show up over CDP");
+  const call = (method, suffix = "") => fetch(`${provider.control_url}/tabs/${tab.id}${suffix}`, { method }).catch(() => {});
+  return { page, where: "desktop", close: () => call("DELETE"), focus: () => call("POST", "/focus") };
+}
+
+async function openPage(by) {
+  const { cap, provider } = infra.resolve("browser_agent");
+  if (provider.kind === "electron" && (await desktop(provider))) return desktopPage(provider, by);
+  const fallback = provider.kind === "electron" ? infra.provider(cap.fallback_provider || "playwright_local") : provider;
+  const c = await context(fallback);
+  const page = await c.newPage();
+  return { page, where: "headless", close: () => page.close().catch(() => {}), focus: async () => {} };
+}
+
+async function context(provider) {
   if (ctxPromise) {
     const c = await ctxPromise.catch(() => null);
     if (c && c.browser()?.isConnected?.() !== false) return c;
     ctxPromise = null;
   }
   const { chromium } = require("playwright-core");
-  const { cap, provider } = infra.resolve("browser_agent");
+  const { cap } = infra.resolve("browser_agent");
   const profile = path.resolve(ROOT, provider.profile_dir || "backend/data/browser-profile");
   fs.mkdirSync(profile, { recursive: true });
   // a lock left by a crashed run (owner pid gone) would block every launch
@@ -115,7 +164,8 @@ async function observe(page) {
 const SYSTEM =
   "You drive a web browser to get a task done for Mekkana, a home voice assistant. One move per turn, as JSON.\n" +
   'Moves: {"action":"search","query":...} (web search) | {"action":"open","url":...} | {"action":"click","link":N} (a numbered link) | ' +
-  '{"action":"back"} | {"action":"answer","answer":...,"evidence":"short quote from the page"} | {"action":"fail","reason":...}.\n' +
+  '{"action":"back"} | {"action":"answer","answer":...,"evidence":"short quote from the page"} | {"action":"fail","reason":...} | ' +
+  '{"action":"handoff","reason":...} (the page needs the person: a login, a CAPTCHA / "are you human" check, a payment or a personal detail — never try to get past these yourself).\n' +
   "Rules: answer ONLY from text you can see on the current page — never from your own knowledge. " +
   "Read the page text first: if it already contains the fact (search result snippets count), answer NOW. " +
   "For latest / most recent / last / current questions: compare the dates you can see and answer with the NEWEST one, saying its date; if dates aren't visible, open a results or schedule page that shows them. " +
@@ -127,13 +177,15 @@ const SYSTEM =
  * Run one web task. Returns { success, result, title, url, steps, error }.
  * onStep(text) gets a live line per move.
  */
-async function runWebTask(task, { signal, onStep = () => {} } = {}) {
+async function runWebTask(task, { signal, onStep = () => {}, by = null } = {}) {
   const { cap } = infra.resolve("browser_agent");
   const maxSteps = Number(cap.max_steps) || 8;
   const searchUrl = cap.search_url || "https://www.bing.com/search?q=";
-  const c = await context();
-  const page = await c.newPage();
-  const abort = () => page.close().catch(() => {});
+  const tab = await openPage(by);
+  const { page } = tab;
+  onStep(`browsing in ${tab.where === "desktop" ? "the desktop task browser" : "a headless browser"}`);
+  let keepOpen = false; // a hand-off leaves the tab for the person
+  const abort = () => tab.close();
   signal?.addEventListener("abort", abort, { once: true });
   const steps = [];
   const tried = new Set();
@@ -157,6 +209,16 @@ async function runWebTask(task, { signal, onStep = () => {} } = {}) {
         steps.push("answer");
         onStep(`answer from ${view.title}${why}`);
         return { success: true, result: String(move.answer), evidence: move.evidence || null, title: view.title, url: view.url, steps };
+      }
+      if (a === "handoff") {
+        steps.push("handoff");
+        const reason = String(move.reason || "it needs you");
+        if (tab.where === "desktop") {
+          keepOpen = true;
+          await tab.focus();
+          return { success: false, handoff: true, error: reason, title: view.title, url: view.url, steps };
+        }
+        return { success: false, error: `${reason} (and there's no desktop app open to hand it to you)`, title: view.title, url: view.url, steps };
       }
       if (a === "fail") {
         steps.push("fail");
@@ -195,7 +257,11 @@ async function runWebTask(task, { signal, onStep = () => {} } = {}) {
     return { success: false, error: `ran out of steps (${maxSteps}) without finding it`, steps };
   } finally {
     signal?.removeEventListener("abort", abort);
-    await page.close().catch(() => {});
+    if (!keepOpen) {
+      // in the desktop app, leave the finished page up a moment so it can be seen
+      if (tab.where === "desktop" && !signal?.aborted) setTimeout(() => tab.close(), 6000);
+      else await tab.close();
+    }
   }
 }
 
