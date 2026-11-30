@@ -203,6 +203,13 @@ class Activation {
 
   // ── the one wake path ────────────────────────────────────────
   async trigger(source, { clip = null, utterance = null } = {}) {
+    // Voice switched off in settings (voice_channel: false) → nothing starts a voice session
+    if (this.voiceOn && !this.voiceOn()) {
+      if (!this.loggedOff) this.log?.(`[Wake] ${source} ignored — the voice channel is switched off (settings.voice_channel)`);
+      this.loggedOff = true;
+      return false;
+    }
+    this.loggedOff = false;
     if (this.voiceState !== "standby" || this.busy) return false;
     if (Date.now() - this.lastStandbyAt < COOLDOWN_AFTER_STANDBY_MS && source !== "link") return false;
     this.busy = true;

@@ -53,9 +53,11 @@ class VisualCortex {
   /**
    * @param {{ faces: import("./face-identity").FaceIdentity, emit: (msg: object) => void }} opts
    */
-  constructor({ faces, emit }) {
+  constructor({ faces, emit, onRecognised = () => {} }) {
     this.faces = faces;
     this.emit = emit;
+    /** (uid, via "face"|"voice") — the main AI just recognised someone; the HUD shows them */
+    this.onRecognised = onRecognised;
     /** uid → { firstSeen, lastSeen, announced } */
     this.present = new Map();
     this.unknownSince = 0;
@@ -92,12 +94,14 @@ class VisualCortex {
         const heardAt = this.heard.get(uid);
         if (m.name && heardAt && now - heardAt < HEARD_TTL_MS) {
           this.send("arrive", `${m.name} — whose voice you've been hearing — is now on camera too.`);
+          this.onRecognised(uid, "face");
           continue; // profile already loaded by voice
         }
         const line = m.met_just_now
           ? `A new person just came into view — you've never seen them before; a photo of them was saved. If it feels natural, say hi and ask their name, then save it with code_act (action name_face).`
           : `${describePerson(m, " just came into view")}.${m.name ? " Greet them like you know them if it fits — don't recite this." : " If it feels natural, ask their name and save it with code_act (action name_face)."}`;
         this.send("arrive", line);
+        this.onRecognised(uid, "face");
         const person = this.faces.people.get(uid);
         if (person) person.firstMeeting = false; // only introduce them once
       }
@@ -136,6 +140,7 @@ class VisualCortex {
       ? `${describePerson(m, ` is the one speaking — you know their voice`)}${where}. Talk with them like you know them — don't recite this.`
       : `You're hearing a voice you don't have a name for yet${where}. If it feels natural, ask who's speaking and save it with code_act (action name_face).`;
     this.send("voice", line, "Voice");
+    this.onRecognised(uid, "voice");
   }
 
   /** Something changed about a person (name or note) — tell the agent */

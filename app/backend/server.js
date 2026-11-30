@@ -55,7 +55,7 @@ const clients = new Set();
 // Face identity is backend logic: Python only returns detections + embeddings
 const faces = new FaceIdentity();
 // Visual cortex: joins who is in view with face memory and tells the voice agent
-const cortex = new VisualCortex({ faces, emit: (msg) => broadcast(msg) });
+const cortex = new VisualCortex({ faces, emit: (msg) => broadcast(msg), onRecognised: (uid, via) => autoPeopleCard(uid, via) });
 // Emotional intelligence: face + voice → mood → agent hints + emotional memory
 const emotionReading = () => world.getUi()?.settings?.emotion_reading !== false;
 // Voice identity: same person records as faces, recognised by voiceprint
@@ -310,6 +310,7 @@ const activation = new Activation({
   send: (call) => sendToolCall(call, { entityId: "activation" }),
   greeting: (person) => wakeGreeting(person),
   lookToTalk: () => world.getUi()?.settings?.look_to_talk !== false,
+  voiceOn: () => world.getUi()?.settings?.voice_channel !== false,
   log: (s) => console.log(s),
   onStateChange: (prev, next) => {
     sessionScreen(prev, next);
@@ -695,6 +696,21 @@ function refreshPeopleCard() {
     return;
   }
   renderPeopleCard(peopleCard);
+}
+
+/**
+ * Recognising someone (face or voice) puts their card — identity + profile — on
+ * the HUD by itself, following the room live. It never covers another panel the
+ * AI or user has on screen; if the card is already up it just updates.
+ */
+function autoPeopleCard(uid, via) {
+  if (peopleCard && peopleCardOwned()) return refreshPeopleCard();
+  const w = world.getUi()?.widget;
+  if (w?.visible) return; // something else is on screen — don't take it over
+  const m = faces.memoryOf(faces.people.get(uid));
+  console.log(`[Card] ${m?.name || m?.identity || uid} recognised by ${via} → person card`);
+  peopleCard = { mode: "live", uids: [], speech: "", html: "", key: "", hidden: false };
+  renderPeopleCard(peopleCard, "vision");
 }
 
 function showPeopleOnHud(action, r, byEntity) {
