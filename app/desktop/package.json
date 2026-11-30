@@ -1,0 +1,14 @@
+{
+  "name": "mekkana-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Mekkana desktop app: HUD + a task browser the agent drives",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev"
+  },
+  "devDependencies": {
+    "electron": "45.3.2"
+  }
+}

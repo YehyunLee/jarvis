@@ -39,6 +39,13 @@ function resolve(name) {
   return { cap, provider, url: String(url).replace(/\/$/, "") };
 }
 
+/** A provider's config by name (e.g. a capability's fallback_provider) */
+function provider(name) {
+  const p = config().providers?.[name];
+  if (!p) throw new Error(`infra: unknown provider "${name}"`);
+  return p;
+}
+
 /** Text → unit vectors. query=true for search queries (asymmetric models). */
 async function embedText(texts, { query = false } = {}) {
   const { cap, provider, url } = resolve("text_embedding");
@@ -204,4 +211,4 @@ function describe() {
   );
 }
 
-module.exports = { embedText, embeddingDim, transcribe, writeJson, callJson, weather, news, describe, resolve };
+module.exports = { provider, embedText, embeddingDim, transcribe, writeJson, callJson, weather, news, describe, resolve };

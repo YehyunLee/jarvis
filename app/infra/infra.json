@@ -34,6 +34,12 @@
         "ceid": "CA:en"
       },
       "about": "Google News RSS (no key)"
+    },
+    "electron_desktop": {
+      "kind": "electron",
+      "control_url": "http://127.0.0.1:9334",
+      "cdp_url": "http://127.0.0.1:9333",
+      "about": "the Mekkana desktop app (app/desktop): visible task-browser tabs the agent drives over CDP \u2014 you can watch and take over"
     }
   },
   "capabilities": {
@@ -63,14 +69,15 @@
       "about": "background thinking for the 'think' program \u2014 can reason at length, nobody is waiting on it word by word"
     },
     "browser_agent": {
-      "provider": "playwright_local",
-      "model": "chromium (Playwright)",
+      "provider": "electron_desktop",
+      "model": "chromium (desktop tabs, else headless Playwright)",
       "planner": "browser_planner",
       "search_url": "https://www.bing.com/search?q=",
       "headless": true,
       "max_steps": 8,
       "timeout_ms": 180000,
-      "about": "does things on the web in a real browser: search, open pages, follow links, read them, answer from what it read"
+      "about": "does things on the web in a real browser: in the desktop app's visible task tabs when it's open, else a hidden headless Chromium",
+      "fallback_provider": "playwright_local"
     },
     "action_planner": {
       "provider": "ollama",

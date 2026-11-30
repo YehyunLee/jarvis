@@ -1,0 +1,57 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #02080c; color: #7dfff8; font: 11px "Space Mono", ui-monospace, monospace; overflow: hidden; user-select: none; }
+  body { display: flex; align-items: stretch; border-bottom: 1px solid rgba(0, 255, 247, 0.25); border-left: 1px solid rgba(0, 255, 247, 0.25); }
+  .label { padding: 0 10px; display: flex; align-items: center; letter-spacing: 0.18em; color: #00fff7; font-size: 10px; white-space: nowrap; }
+  #tabs { display: flex; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .tab { display: flex; align-items: center; gap: 6px; max-width: 220px; min-width: 90px; padding: 0 8px 0 10px; border-right: 1px solid rgba(0, 255, 247, 0.12); cursor: pointer; opacity: 0.6; }
+  .tab.on { opacity: 1; background: rgba(0, 255, 247, 0.08); box-shadow: inset 0 -2px 0 #00fff7; }
+  .tab .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tab .by { font-size: 9px; color: #e8fff9; opacity: 0.6; }
+  button { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0 10px; opacity: 0.7; }
+  button:hover, .tab:hover { opacity: 1; }
+  .x { padding: 0 2px; }
+</style>
+</head>
+<body>
+  <div class="label">TASK BROWSER</div>
+  <div id="tabs"></div>
+  <button id="new" title="New tab">＋</button>
+  <button id="hide" title="Hide (Cmd/Ctrl+B)">⇥</button>
+<script>
+  const box = document.getElementById("tabs");
+  document.getElementById("new").onclick = () => strip.newTab();
+  document.getElementById("hide").onclick = () => strip.hide();
+  strip.onTabs(({ active, tabs }) => {
+    box.textContent = "";
+    for (const t of tabs) {
+      const el = document.createElement("div");
+      el.className = "tab" + (t.id === active ? " on" : "");
+      el.title = t.url;
+      const title = document.createElement("span");
+      title.className = "t";
+      title.textContent = t.title.startsWith("mekkana-tab-") ? "starting…" : t.title;
+      el.append(title);
+      if (t.by) {
+        const by = document.createElement("span");
+        by.className = "by";
+        by.textContent = "#" + t.by;
+        el.append(by);
+      }
+      const x = document.createElement("button");
+      x.className = "x";
+      x.textContent = "×";
+      x.onclick = (e) => (e.stopPropagation(), strip.close(t.id));
+      el.append(x);
+      el.onclick = () => strip.select(t.id);
+      box.append(el);
+    }
+  });
+</script>
+</body>
+</html>
