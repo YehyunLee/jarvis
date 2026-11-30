@@ -17,19 +17,9 @@ export type HudAcquisitionProps = {
   sizeNote: string;
   fitProb: number | null;
   priority: string;
-  defense: string;
   match: string;
   candidates: AcquisitionCandidate[];
 };
-
-const ANALYSIS_LINES = [
-  "ANALYSIS · STRUCTURE",
-  "MASS DENSITY · CALC",
-  "MATERIAL · ORGANIC",
-  "THREAT INDEX · EVAL",
-  "LOCOMOTION · BIPED",
-  "TARGETING SOLUTION",
-];
 
 export function HudAcquisition({
   visible,
@@ -37,7 +27,6 @@ export function HudAcquisition({
   sizeNote,
   fitProb,
   priority,
-  defense,
   match,
   candidates,
 }: HudAcquisitionProps) {
@@ -105,16 +94,6 @@ export function HudAcquisition({
           <em>PRI</em>
           <strong>{priority}</strong>
         </div>
-        <div className="t800-row">
-          <em>DEF</em>
-          <strong>{defense}</strong>
-        </div>
-      </div>
-
-      <div className="t800-scroll" aria-hidden>
-        {[...ANALYSIS_LINES, ...ANALYSIS_LINES].map((line, i) => (
-          <span key={`${line}-${i}`}>{line}</span>
-        ))}
       </div>
 
       <div className={`t800-match ${locked ? "on" : ""}`}>{match}</div>

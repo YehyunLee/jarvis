@@ -13,17 +13,27 @@
       "env": "JARVIS_OLLAMA_URL",
       "about": "local LLMs served by Ollama on this machine"
     },
-    "subagent_python": {
-      "kind": "http",
-      "url": "http://127.0.0.1:8020",
-      "env": "JARVIS_SUBAGENT_URL",
-      "about": "app/subagent \u2014 browser-use worker (Python, FastAPI); started by npm run dev"
-    },
     "open_meteo": {
       "kind": "open_meteo",
       "url": "https://api.open-meteo.com",
       "geocode_url": "https://geocoding-api.open-meteo.com",
       "about": "free weather + geocoding API (no key)"
+    },
+    "playwright_local": {
+      "kind": "playwright",
+      "chromium": "auto",
+      "profile_dir": "backend/data/browser-profile",
+      "about": "a real Chromium on this machine driven by Playwright (backend/web-agent.js) \u2014 its own profile, never touches your own browser"
+    },
+    "google_news_rss": {
+      "kind": "rss",
+      "url": "https://news.google.com/rss",
+      "params": {
+        "hl": "en-CA",
+        "gl": "CA",
+        "ceid": "CA:en"
+      },
+      "about": "Google News RSS (no key)"
     }
   },
   "capabilities": {
@@ -53,12 +63,14 @@
       "about": "background thinking for the 'think' program \u2014 can reason at length, nobody is waiting on it word by word"
     },
     "browser_agent": {
-      "provider": "subagent_python",
-      "model": "browser-use (mock mode)",
-      "endpoint": "/execute-task",
+      "provider": "playwright_local",
+      "model": "chromium (Playwright)",
+      "planner": "browser_planner",
+      "search_url": "https://www.bing.com/search?q=",
+      "headless": true,
+      "max_steps": 8,
       "timeout_ms": 180000,
-      "about": "does things on the web in a browser \u2014 MOCK until app/subagent is reworked (its real mode kills Brave and is hard-wired to OpenAI); mock results are never passed on as real",
-      "mock": true
+      "about": "does things on the web in a real browser: search, open pages, follow links, read them, answer from what it read"
     },
     "action_planner": {
       "provider": "ollama",
@@ -72,6 +84,18 @@
       "model": "open-meteo forecast",
       "units": "metric",
       "about": "current conditions and today/tomorrow forecast for a named place"
+    },
+    "browser_planner": {
+      "provider": "ollama",
+      "model": "gemma4:12b",
+      "think": false,
+      "timeout_ms": 60000,
+      "about": "decides the browser agent next step (search / open / click / answer) from what is on the page"
+    },
+    "news": {
+      "provider": "google_news_rss",
+      "model": "google news top stories",
+      "about": "current headlines, optionally on a topic"
     }
   }
 }

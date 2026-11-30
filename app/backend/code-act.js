@@ -10,6 +10,7 @@
  *   "what do you know about Darcy"      → recall_person
  *   "what do you see" / "who is here"   → look
  *   "cpu usage" / "memory" / "stats"    → metrics widget   (host-metrics.js)
+ *   "show the weather / news / my plans" → show_panel      (panel-data.js — real data only)
  */
 
 const { normDirection } = require("./panel-move");
@@ -26,6 +27,8 @@ const ACTIONS = [
   "recall_person",
   "look",
   "metrics",
+  "show_panel",
+  "set_home",
   "move_panel",
   "standby",
   "set_style",
@@ -96,6 +99,37 @@ function correctionFrom(text) {
   return null;
 }
 
+const HOME_RE = /\b(?:(?:i|we) live in|home is(?: in)?|(?:i'?m|i am|we'?re|we are) (?:based |living )?in|(?:my|our) home(?: city)? is)\s+([A-Za-z][\w.'-]*(?:[\s,]+[A-Z][\w.'-]*)*)/i;
+/** "we live in Ottawa" → "Ottawa" */
+const HOME_AS_RE = /\b(?:save|set|make|use|remember|keep)\s+([A-Z][\w.'-]*(?:[\s,]+[A-Z][\w.'-]*)*)\s+as\s+(?:my |our |the |your )?home\b/;
+function homeFrom(text) {
+  const m = String(text || "").match(HOME_AS_RE) || String(text || "").match(HOME_RE);
+  return m ? m[1].replace(/[.!?,]+$/, "").replace(/\s+(right now|now|today|these days|at the moment)$/i, "").trim() : null;
+}
+
+const SHOW_RE = /\b(show|display|put up|pull up|bring up|open)\b|\b(change|switch|set|update)\b.*\b(weather|forecast|news)\b.*\b(to|for)\b|\bput\b.*\bon (the |my )?(screen|display|hud)\b/i;
+const PANEL_WORDS = [
+  ["weather", /\b(weather|forecast)\b/i],
+  ["news", /\b(news|headlines)\b/i],
+  ["calendar", /\b(calendar|plans|schedule|agenda)\b/i],
+  ["notes", /\b(notes|what you('ve)? noted)\b/i],
+  ["clock", /\b(clock|the time)\b/i],
+  ["help", /\b(help|how to use)\b/i],
+];
+/** "show the weather in Ottawa" → { panel: "weather", place: "Ottawa" } */
+function panelFrom(text) {
+  const t = String(text || "");
+  const hit = PANEL_WORDS.find(([, re]) => re.test(t));
+  if (!hit) return null;
+  const out = { panel: hit[0] };
+  const place = t.match(/\b(?:in|for|at|to)\s+([A-Z][\w.'-]*(?:[\s,]+[A-Z][\w.'-]*)*)/);
+  if (hit[0] === "weather" && place) out.place = place[1].replace(/\s+(Today|Tomorrow|Tonight)$/, "");
+  if (hit[0] === "weather" && /\btomorrow\b/i.test(t)) out.when = "tomorrow";
+  const topic = t.match(/\b(?:news|headlines)\s+(?:about|on)\s+(.+?)[?.!]*$/i);
+  if (hit[0] === "news" && topic) out.topic = topic[1];
+  return out;
+}
+
 /**
  * @param {{ query?: string, action?: string, name?: string, fact?: string }} input
  * @returns {{ action: string, args: object }}
@@ -114,6 +148,12 @@ function resolveAction(input = {}) {
     if (explicit === "cancel_task") Object.assign(args, dropEmpty({ pid: input.pid }));
     if (explicit === "archive") Object.assign(args, dropEmpty({ text: input.text || query, topic: input.topic }));
     if (explicit === "correct_note") Object.assign(args, dropEmpty({ wrong: input.wrong }), input.fact === undefined ? correctionFrom(query) || {} : {});
+    if (explicit === "set_home") Object.assign(args, dropEmpty({ place: input.place || homeFrom(query) }));
+    if (explicit === "show_panel") {
+      // a planner-supplied place/topic counts only if they actually said it ("place: weather" is a guess, not a place)
+      const said = (v) => v && query.toLowerCase().includes(String(v).toLowerCase()) && !PANEL_WORDS.some(([, re]) => re.test(String(v)));
+      Object.assign(args, dropEmpty({ panel: input.panel, when: input.when }), said(input.place) ? { place: input.place } : {}, said(input.topic) ? { topic: input.topic } : {}, panelFrom(query) || {});
+    }
     if (explicit === "move_panel") Object.assign(args, moveFrom(query), dropEmpty({ target: input.target, direction: input.direction, amount: input.amount }));
     if (explicit === "set_style") Object.assign(args, dropEmpty({ style: input.style || styleFrom(query)?.style, name: input.name || styleFrom(query)?.name }));
     if (explicit === "look_to_talk") args.enabled = input.enabled !== undefined ? input.enabled !== false && input.enabled !== "false" : !/\b(off|stop|disable)\b/i.test(query);
@@ -130,6 +170,10 @@ function resolveAction(input = {}) {
   if (STANDBY_RE.test(query)) return { action: "standby", args: {}, query };
   const st = styleFrom(query);
   if (st) return { action: "set_style", args: st, query };
+  const homePlace = homeFrom(query);
+  if (homePlace) return { action: "set_home", args: { place: homePlace }, query };
+  const panel = SHOW_RE.test(query) ? panelFrom(query) : null;
+  if (panel) return { action: "show_panel", args: panel, query };
   if (MOVE_VERB.test(query)) {
     const mv = moveFrom(query);
     if (mv.direction) return { action: "move_panel", args: { ...mv, ...dropEmpty({ target: input.target, amount: input.amount }) }, query };

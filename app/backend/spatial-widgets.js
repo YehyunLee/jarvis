@@ -61,69 +61,65 @@ class SpatialWidget {
   }
 }
 
+/*
+ * Widgets render ONLY the data they're given — no sample values. Real data comes
+ * from panel-data.js (weather → infra, news → infra, stats → host metrics,
+ * calendar/notes → her memory). With nothing to show they say so.
+ */
+const empty = (msg) => `<p class="sub">${escapeHtml(msg)}</p>`;
+
 class WeatherWidget extends SpatialWidget {
   constructor(data = {}) {
     super({ kind: "weather", title: "WEATHER" });
-    this.temp = data.temp ?? "22°C";
-    this.summary = data.summary ?? "Partly Cloudy · Toronto, ON";
-    this.humidity = data.humidity ?? "65%";
-    this.wind = data.wind ?? "12 km/h";
-    this.sunrise = data.sunrise ?? "6:42 AM";
+    this.data = data;
   }
   render() {
+    const d = this.data;
+    if (d.temp == null) return this.shell(empty(d.error || "No weather data."));
     return this.shell(`
-      <div class="hero">${escapeHtml(this.temp)}</div>
-      <p class="sub">${escapeHtml(this.summary)}</p>
+      <div class="hero">${escapeHtml(d.temp)}</div>
+      <p class="sub">${escapeHtml(d.summary || "")}</p>
       <div class="row">
-        <div class="stat">Humidity<strong>${escapeHtml(this.humidity)}</strong></div>
-        <div class="stat">Wind<strong>${escapeHtml(this.wind)}</strong></div>
-        <div class="stat">Sunrise<strong>${escapeHtml(this.sunrise)}</strong></div>
-      </div>`);
+        <div class="stat">Feels like<strong>${escapeHtml(d.feels || "—")}</strong></div>
+        <div class="stat">Wind<strong>${escapeHtml(d.wind || "—")}</strong></div>
+        <div class="stat">${escapeHtml(d.dayLabel || "Today")}<strong>${escapeHtml(d.range || "—")}</strong></div>
+      </div>
+      <p class="sub" style="margin-top:10px">${escapeHtml(d.source || "")}</p>`);
   }
 }
 
 class NewsWidget extends SpatialWidget {
   constructor(data = {}) {
     super({ kind: "news", title: "LIVE NEWS" });
-    this.items = Array.isArray(data.items)
-      ? data.items
-      : [
-          { h: "AI Breakthrough Surpasses Human Benchmarks", p: "2 min ago · Technology" },
-          { h: "Space Mission Deploys Telescope Array", p: "15 min ago · Science" },
-          { h: "Markets React to Economic Summit", p: "1 hr ago · Finance" },
-        ];
+    this.data = data;
   }
   render() {
-    const items = this.items
+    const items = Array.isArray(this.data.items) ? this.data.items : [];
+    if (!items.length) return this.shell(empty(this.data.error || "No headlines."));
+    const rows = items
       .slice(0, 5)
-      .map(
-        (it) =>
-          `<div class="item"><h3>${escapeHtml(it.h || it.title || "—")}</h3><p>${escapeHtml(it.p || it.meta || "")}</p></div>`
-      )
+      .map((it) => `<div class="item"><h3>${escapeHtml(it.h || it.title || "—")}</h3><p>${escapeHtml(it.p || it.meta || "")}</p></div>`)
       .join("");
-    return this.shell(items);
+    return this.shell(rows + (this.data.source ? `<p class="sub" style="margin-top:6px">${escapeHtml(this.data.source)}</p>` : ""));
   }
 }
 
 class StatsWidget extends SpatialWidget {
   constructor(data = {}) {
     super({ kind: "stats", title: "SYSTEM STATS" });
-    this.cpu = Number(data.cpu) || 72;
-    this.mem = Number(data.mem) || 58;
-    this.gpu = Number(data.gpu) || 45;
-    this.memLabel = data.memLabel || "9.3GB / 16GB";
+    this.data = data;
   }
   render() {
-    return this.shell(`
-      <div class="bar-row"><div class="label">CPU</div>
-        <div class="bar"><i style="width:${clampPct(this.cpu)}%"></i></div>
-        <div class="val">${this.cpu.toFixed(0)}%</div></div>
-      <div class="bar-row"><div class="label">Memory</div>
-        <div class="bar"><i style="width:${clampPct(this.mem)}%"></i></div>
-        <div class="val">${escapeHtml(this.memLabel)}</div></div>
-      <div class="bar-row"><div class="label">GPU</div>
-        <div class="bar"><i style="width:${clampPct(this.gpu)}%"></i></div>
-        <div class="val">${this.gpu.toFixed(0)}%</div></div>`);
+    const d = this.data;
+    if (d.cpu == null) return this.shell(empty(d.error || "No system data."));
+    const bar = (label, pct, val) => `<div class="bar-row"><div class="label">${label}</div>
+        <div class="bar"><i style="width:${clampPct(pct)}%"></i></div>
+        <div class="val">${escapeHtml(val)}</div></div>`;
+    return this.shell(
+      bar("CPU", d.cpu, `${Number(d.cpu).toFixed(0)}% · ${d.cores || "?"} cores`) +
+        bar("Memory", d.mem, d.memLabel || `${Number(d.mem).toFixed(0)}%`) +
+        (d.top?.length ? `<p class="sub" style="margin-top:10px">Busiest: ${escapeHtml(d.top.join(", "))}</p>` : "")
+    );
   }
 }
 
@@ -142,25 +138,17 @@ class HelpWidget extends SpatialWidget {
 
 class CalendarWidget extends SpatialWidget {
   constructor(data = {}) {
-    super({ kind: "calendar", title: "TODAY" });
-    this.events = Array.isArray(data.events)
-      ? data.events
-      : [
-          { when: "9:00 AM", what: "Morning briefing" },
-          { when: "12:30 PM", what: "Lunch" },
-          { when: "3:00 PM", what: "Systems check" },
-          { when: "7:00 PM", what: "Evening review" },
-        ];
+    super({ kind: "calendar", title: "PLANS" });
+    this.data = data;
   }
   render() {
-    const rows = this.events
+    const events = Array.isArray(this.data.events) ? this.data.events : [];
+    if (!events.length) return this.shell(empty(this.data.error || "No plans heard yet."));
+    const rows = events
       .slice(0, 6)
-      .map(
-        (e) =>
-          `<div class="item"><h3>${escapeHtml(e.when)}</h3><p>${escapeHtml(e.what)}</p></div>`
-      )
+      .map((e) => `<div class="item"><h3>${escapeHtml(e.what)}</h3><p>${escapeHtml(e.when || "")}</p></div>`)
       .join("");
-    return this.shell(rows);
+    return this.shell(rows + `<p class="sub" style="margin-top:6px">From what Mekkana heard</p>`);
   }
 }
 
@@ -170,15 +158,8 @@ class ClockWidget extends SpatialWidget {
   }
   render() {
     const now = new Date();
-    const time = now.toLocaleTimeString("en-US", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-    const date = now.toLocaleDateString("en-US", {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-    });
+    const time = now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+    const date = now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
     return this.shell(`
       <div class="hero">${escapeHtml(time)}</div>
       <p class="sub">${escapeHtml(date)}</p>`);
@@ -188,14 +169,14 @@ class ClockWidget extends SpatialWidget {
 class NotesWidget extends SpatialWidget {
   constructor(data = {}) {
     super({ kind: "notes", title: "NOTES" });
-    this.lines = Array.isArray(data.lines)
-      ? data.lines
-      : ["Operator notes", "Ask JARVIS to update"];
+    this.data = data;
   }
   render() {
-    const rows = this.lines
+    const lines = Array.isArray(this.data.lines) ? this.data.lines : [];
+    if (!lines.length) return this.shell(empty(this.data.error || "Nothing noted yet."));
+    const rows = lines
       .slice(0, 8)
-      .map((l) => `<div class="item"><h3>${escapeHtml(l)}</h3></div>`)
+      .map((l) => `<div class="item"><h3>${escapeHtml(l.text || l)}</h3>${l.meta ? `<p>${escapeHtml(l.meta)}</p>` : ""}</div>`)
       .join("");
     return this.shell(rows);
   }

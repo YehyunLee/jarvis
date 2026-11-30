@@ -4,12 +4,13 @@
  *   think          reason about something in the background (forks memory.search
  *                  for context, waits on it, then thinks with subagent_reasoner)
  *   weather        real weather for a named place (infra "weather")
- *   browser        do something on the web (app/subagent browser worker)
+ *   news           current headlines (infra "news")
+ *   browser        do something on the web in a real browser (web-agent.js)
  *   memory.search  look through what she heard (episodes, facts, lines)
  *
  * A program gets a context (pid, signal, log, send, spawn, wait, services) and
  * returns { text, ... } — text is what reaches the conversation when it's done.
- * Models come from infra (subagent_reasoner, browser_agent), never named here.
+ * Models come from infra (subagent_reasoner, browser_agent, …), never named here.
  */
 
 const { MemoryStore } = require("../memory-store");
@@ -72,8 +73,20 @@ const programs = [
     async main(ctx, { task }) {
       const t = String(task || "");
       const m = t.match(/\b(?:in|for|at|around|over in)\s+([A-Z][\w.'-]*(?:[\s,]+[A-Z][\w.'-]*)*)/) || t.match(/\b(?:in|for|at)\s+([a-z][\w.'-]*(?:\s+[a-z][\w.'-]*)?)\s*[?.!]*$/i);
-      const place = m ? m[1].replace(/\s+(today|tomorrow|tonight|right now|now)$/i, "").trim() : null;
-      if (!place) throw new Error("which place? (no city named)");
+      const home = ctx.services.home;
+      let named = m ? m[1].replace(/\s+(today|tomorrow|tonight|right now|now)$/i, "").trim() : null;
+      if (home.isPersonName(named)) named = null; // "for Darcy" is who, not where
+      if (named && home.waitingForAnswer()) {
+        const saved = await home.set(named, "weather answer").catch(() => null);
+        if (saved) ctx.log(`home set to ${saved}`);
+      }
+      const place = named || home.get();
+      if (!place) {
+        home.markAsked();
+        ctx.log("no place named and home unknown — asking");
+        const { ASK_HOME } = require("../panel-data");
+        return { text: ASK_HOME, need: "home_place" };
+      }
       ctx.log(`weather for ${place}`);
       const w = await ctx.services.infra.weather(place, { signal: ctx.signal });
       const c = w.current;
@@ -88,23 +101,43 @@ const programs = [
   },
 
   {
+    name: "news",
+    describe: "Current headlines, optionally on a topic (infra \"news\")",
+    resource: "cpu",
+    nice: 5,
+    timeoutMs: 30000,
+    async main(ctx, { task }) {
+      const t = String(task || "");
+      const m = t.match(/\b(?:news|headlines|stories)\s+(?:about|on|for|from|regarding)\s+(.+?)[?.!]*$/i) || t.match(/\b(?:about|on)\s+(.+?)\s+(?:news|headlines)\b/i) || t.match(/\b(?:latest|any)\s+(?:on|about)\s+(.+?)[?.!]*$/i);
+      const topic = m ? m[1].replace(/\b(today|right now|lately|this week)\b/gi, "").trim() : "";
+      ctx.log(`headlines${topic ? ` on ${topic}` : ""}`);
+      const n = await ctx.services.infra.news({ topic, limit: 5, signal: ctx.signal });
+      const text =
+        `${topic ? `Headlines on ${topic}` : "Top headlines"} (${n.source}): ` +
+        n.items.map((i, k) => `${k + 1}. ${i.title}${i.source ? ` — ${i.source}` : ""}`).join(" ");
+      ctx.log(text);
+      return { text, data: n };
+    },
+  },
+
+  {
     name: "browser",
-    describe: "Do something on the web in a browser (look up, check a site)",
+    describe: "Do something on the web in a real browser (search, open a site, read it)",
     resource: "browser",
     nice: 10,
     timeoutMs: 200000,
     async main(ctx, { task }) {
-      // never pass mock data on as real
-      if (ctx.services.infra.resolve("browser_agent").cap.mock) {
-        throw new Error("web browsing isn't connected yet — the browser subagent is still a mock, so there's no real answer");
-      }
+      const { runWebTask } = require("../web-agent");
       ctx.log(`browser task: ${task}`);
       ctx.send("on the web…");
-      const r = await ctx.services.infra.callJson("browser_agent", { task: String(task) }, { signal: ctx.signal });
-      if (!r?.success) throw new Error(r?.error || "browser task failed");
-      ctx.log(`${r.title || ""} ${r.url || ""} · steps: ${(r.steps || []).join(" → ")}`);
-      const text = [r.result, r.title && `(${r.title}${r.url ? ` — ${r.url}` : ""})`].filter(Boolean).join(" ");
-      return { text: text || "Done.", url: r.url || null, title: r.title || null };
+      const r = await runWebTask(String(task), { signal: ctx.signal, onStep: (s) => ctx.log(s) });
+      ctx.log(`steps: ${(r.steps || []).join(" → ")}`);
+      if (!r.success) throw new Error(r.error || "browser task failed");
+      let host = "";
+      try {
+        host = new URL(r.url).hostname.replace(/^www\./, "");
+      } catch {}
+      return { text: `${r.result}${host ? ` (from ${host})` : ""}`, url: r.url || null, title: r.title || null, evidence: r.evidence || null };
     },
   },
 ];
@@ -113,6 +146,7 @@ const programs = [
 function pickProgram(task) {
   const t = String(task || "").toLowerCase();
   if (/\b(weather|forecast|temperature|how (cold|hot|warm)|rain(ing)?|snow(ing)?)\b/.test(t)) return "weather";
+  if (/\b(news|headlines?|top stories)\b/.test(t)) return "news";
   if (/\b(look up|search (the )?(web|internet|online)|google|online|website|web ?site|browse|on the web|weather|news|stocks?|price of|open .*\.(com|org|ca))\b/.test(t)) return "browser";
   if (/\b(what did|did (anyone|someone|\w+) (say|mention)|remember when|what happened|earlier today|yesterday)\b/.test(t)) return "memory.search";
   return "think";

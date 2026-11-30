@@ -153,6 +153,7 @@ class MemoryStore {
       );
       CREATE INDEX IF NOT EXISTS facts_uid ON facts(uid, t);
       CREATE INDEX IF NOT EXISTS facts_episode ON facts(episode_id);
+      CREATE INDEX IF NOT EXISTS facts_kind_t ON facts(kind, t);
       CREATE VIRTUAL TABLE IF NOT EXISTS facts_fts USING fts5(text, person, content='facts', content_rowid='id', tokenize='porter unicode61');
 
       CREATE TABLE IF NOT EXISTS mem_people (kind TEXT NOT NULL, ref_id INTEGER NOT NULL, uid TEXT NOT NULL, role TEXT, t REAL NOT NULL);
@@ -347,6 +348,14 @@ class MemoryStore {
     }
     for (const g of groups) this.consolidating = this.consolidating.then(() => this.consolidate(g)).catch((e) => this.log(`[Memory] consolidation failed: ${e.message}`));
     if (groups.length) this.log(`[Memory] consolidating ${groups.length} earlier episode(s)`);
+  }
+
+  /** Newest facts or plans (kind = "fact" | "plan"), via the (kind, t) index */
+  recent(kind, limit = 6) {
+    return this.db
+      .prepare("SELECT person, text, when_text, t FROM facts WHERE kind = ? ORDER BY t DESC LIMIT ?")
+      .all(kind, limit)
+      .map((r) => ({ who: r.person || null, text: r.text, when: r.when_text || null, t: r.t }));
   }
 
   nameOf(uid) {

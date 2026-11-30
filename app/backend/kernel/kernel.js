@@ -5,7 +5,7 @@
  *   programs       executables a process can run: think, browser, memory.search …
  *   processes      PID, PPID, state, nice (priority), resource class, timeout,
  *                  AbortSignal, log ring, result / exit code
- *   scheduler      priority run queue + resource slots (llm ×1, browser ×1, cpu ×4)
+ *   scheduler      priority run queue + resource slots (llm ×1, browser ×3, cpu ×4)
  *   wait()         a parent blocks on a child and RELEASES its slot while blocked
  *   signals        SIGTERM (abort, grace period) → SIGKILL; kill() reaches children
  *   zombies        exited processes keep their result until init reaps (delivers) it
@@ -29,7 +29,7 @@ const { DatabaseSync } = require("node:sqlite");
 const DATA_DIR = path.join(__dirname, "..", "data");
 const LOG_LINES = 50;
 const KILL_GRACE_MS = 3000;
-const DEFAULT_SLOTS = { llm: 1, browser: 1, cpu: 4 };
+const DEFAULT_SLOTS = { llm: 1, browser: 3, cpu: 4 }; // browser: parallel pages in one Chromium
 const TERMINAL = new Set(["exited", "failed", "killed", "lost"]);
 
 class Kernel extends EventEmitter {

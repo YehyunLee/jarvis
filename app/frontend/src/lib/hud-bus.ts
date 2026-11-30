@@ -21,10 +21,8 @@ export type HudLogEntry = {
 export type PerceptionState = {
   mode: string;
   pipeline: string;
-  fov: string;
   fps: number;
   track: "ACQUIRE" | "IDLE" | "LOCK" | "LOST";
-  hitl: string;
   faces: number;
   pose: string;
   expression: string;
@@ -36,25 +34,23 @@ export type AcquisitionState = {
   sizeNote: string;
   fitProb: number | null;
   priority: string;
-  defense: string;
   match: "SEEK" | "LOCK" | "MATCH" | "CLEAR";
   updatedAt: number;
 };
 
 export type SensorState = {
   sensor: string;
-  operator: string;
   keys: "ARMED" | "NEED";
   latencyMs: number | null;
   updatedAt: number;
 };
 
-/** Left DEPTH / right LOAD side rails */
+/** Side rails: left = this machine's memory %, right = its CPU % (backend /host/metrics) */
 export type GaugeState = {
-  depthPct: number;
-  loadPct: number;
-  depthLabel: string;
-  loadLabel: string;
+  memPct: number;
+  cpuPct: number;
+  memLabel: string;
+  cpuLabel: string;
   updatedAt: number;
 };
 
@@ -301,11 +297,9 @@ const logs: Record<HudLogChannel, HudLogEntry[]> = {
 };
 let perception: PerceptionState = {
   mode: "EGO CAM",
-  pipeline: "RGB → DEPTH",
-  fov: "78°",
+  pipeline: "—",
   fps: 0,
   track: "IDLE",
-  hitl: "OPERATOR",
   faces: 0,
   pose: "—",
   expression: "—",
@@ -316,22 +310,20 @@ let acquisition: AcquisitionState = {
   sizeNote: "—",
   fitProb: null,
   priority: "NOMINAL",
-  defense: "SAFE",
   match: "SEEK",
   updatedAt: 0,
 };
 let sensor: SensorState = {
-  sensor: "RGB-D",
-  operator: "HITL",
+  sensor: "RGB",
   keys: "NEED",
   latencyMs: null,
   updatedAt: 0,
 };
 let gauges: GaugeState = {
-  depthPct: 48,
-  loadPct: 36,
-  depthLabel: "DEPTH",
-  loadLabel: "LOAD",
+  memPct: 0,
+  cpuPct: 0,
+  memLabel: "MEM —",
+  cpuLabel: "CPU —",
   updatedAt: 0,
 };
 let biometrics: BiometricsState = {

@@ -22,7 +22,9 @@ const {
   getActiveWidget,
   clearActiveWidget,
 } = require("./agent-widgets");
-const { panelHtml, createSpatialWidget } = require("./spatial-widgets");
+const { createSpatialWidget } = require("./spatial-widgets");
+const { loadPanelData, PANEL_KINDS } = require("./panel-data");
+const { serveFrontend, frontendBuilt } = require("./static");
 const { FaceIdentity } = require("./face-identity");
 const { attachVisionGateway } = require("./vision-gateway");
 const { VisualCortex, describePerson } = require("./vision-cortex");
@@ -65,7 +67,37 @@ const mood = new MoodEngine({ faces, cortex, enabled: emotionReading, who: perso
 const memory = new MemoryStore({ faces, log: (s) => console.log(s), selfTick: false });
 
 // ── AI kernel: the chat agent (init, PID 1) delegates; subagents run as processes ──
-const kernel = new Kernel({ services: { infra, memory, faces }, log: (s) => console.log(s) });
+/** Where home is — a site setting she learns by asking (never assumed) */
+/** "Darcy" is a person, not a city — names of people she knows never count as places */
+function isPersonName(place) {
+  const p = String(place || "").trim().toLowerCase();
+  if (!p) return false;
+  return [...faces.people.values()].some((x) => x.name && (x.name.toLowerCase() === p || x.name.split(" ")[0].toLowerCase() === p)) || /^(mekkana|jarvis|me|us|them|him|her)$/i.test(p);
+}
+
+const home = {
+  askedAt: 0,
+  isPersonName,
+  get: () => world.getUi()?.settings?.home_place || null,
+  markAsked() {
+    this.askedAt = Date.now();
+  },
+  /** she asked recently and still doesn't know — the next city they name is the answer */
+  waitingForAnswer() {
+    return !this.get() && Date.now() - this.askedAt < 5 * 60000;
+  },
+  /** check the place exists (geocoder), then remember it */
+  async set(place, by = "agent") {
+    const w = await infra.weather(String(place));
+    if (world.patchSite({ settings: { home_place: String(place).trim() } }, by)) broadcastSite();
+    world.save?.();
+    this.askedAt = 0;
+    console.log(`[Home] set to ${place} (${w.place})`);
+    return w.place;
+  },
+};
+
+const kernel = new Kernel({ services: { infra, memory, faces, home }, log: (s) => console.log(s) });
 for (const prog of kernelPrograms) kernel.register(prog);
 
 /**
@@ -144,6 +176,8 @@ const PLANNABLE = {
   search_memory: "anything said or done earlier — args: query",
   look: "who/what the camera sees right now — no args",
   metrics: "computer CPU / memory / system stats widget — no args",
+  set_home: "they say which city they live in / where home is — args: place",
+  show_panel: "put a panel on screen with live data — args: panel (weather|news|calendar|notes|clock|help), place (weather), topic (news), when (today|tomorrow)",
   move_panel: "move a screen panel relative to their view — args: direction (left|right|up|down|closer|farther|front|center), target, amount (small|medium|large)",
   standby: "they say goodbye / go to sleep / that's all — no args",
   set_style: "how to talk with someone — args: style, name",
@@ -152,7 +186,7 @@ const PLANNABLE = {
   archive: "just log something on record — args: text, topic",
   tasks: "what is running in the background — no args",
   cancel_task: "stop a background task — args: pid (omit = newest)",
-  delegate: "real work: weather for a place, look something up on the web, research, think a problem through, plan — args: task, program (weather|browser|think)",
+  delegate: "real work: weather for a place, news headlines, look something up on the web, research, think a problem through, plan — args: task, program (weather|news|browser|think)",
 };
 
 async function planAction(query, signal) {
@@ -203,7 +237,9 @@ kernel.register({
 
     if (action === "delegate") {
       const task = String(args.task || query);
-      const program = ["think", "browser", "weather", "memory.search"].includes(args.program) ? args.program : pickProgram(task);
+      // a dedicated real source (weather, news) beats a generic web hunt
+      const picked = pickProgram(task);
+      const program = ["weather", "news"].includes(picked) ? picked : ["think", "browser", "weather", "news", "memory.search"].includes(args.program) ? args.program : picked;
       const who = voices.currentSpeaker?.()?.name || personHere()?.name || null;
       const child = ctx.spawn(program, { task, query: task, who }, { title: task });
       ctx.send(`${program} #${child}`);
@@ -644,6 +680,22 @@ function showPeopleOnHud(action, r, byEntity) {
  * code_act — the agent's single action tool. Backend resolves what the user
  * said into an action and does it. Metrics keep their widget payload.
  */
+/** A preset panel with REAL data (panel-data.js), pushed to every display */
+async function showPanel(kind, opts = {}, byEntity = "agent") {
+  const key = String(kind || "").toLowerCase();
+  if (!PANEL_KINDS.includes(key)) return { ok: false, status: 400, detail: `No ${kind} panel — there are: ${PANEL_KINDS.join(", ")}.` };
+  if (key === "weather" && opts.place && home.waitingForAnswer()) await home.set(opts.place, byEntity).catch(() => {});
+  const { data, spoken, error, needHome } = await loadPanelData(key, { ...opts, memory, home });
+  if (needHome) return { ok: true, panel: key, need: "home_place", detail: spoken }; // ask first, no empty panel
+  const w = createSpatialWidget(key, data);
+  sendToolCall(
+    { id: `panel-${key}-${Date.now()}`, name: "render_html_file", args: { html_file: w.render(), title: opts.title || w.title, widget_key: w.kind, panel: w.kind, layout: opts.layout || "arc" } },
+    { entityId: byEntity }
+  );
+  broadcastWorldState();
+  return { ok: !error, panel: key, detail: error ? `The ${key} panel is up but its source failed: ${error}` : `${w.title} panel is up. ${spoken || ""}`.trim() };
+}
+
 async function codeAct(body, byEntity) {
   const { action, args, query } = resolveAction(body);
   console.log(`[CodeAct] ${JSON.stringify(query)} → ${action}`);
@@ -691,6 +743,25 @@ async function codeAct(body, byEntity) {
       detail: "Going to standby now. Say a short goodbye (one line) — the session closes when you finish; they wake you with your name.",
     };
   }
+  if (action === "set_home") {
+    if (!args.place || isPersonName(args.place)) return { ok: false, kind: "screen", action, detail: "Which city? Ask them." };
+    try {
+      const full = await home.set(args.place, byEntity || "agent");
+      const saved = `Got it — home is ${full}. I'll use it for weather from now on.`;
+      if (/\b(weather|forecast|show|screen|panel)\b/i.test(query)) {
+        const p = await showPanel("weather", { when: /\btomorrow\b/i.test(query) ? "tomorrow" : undefined }, byEntity || "agent");
+        return { ...p, kind: "screen", action, detail: `${saved} ${p.detail}` };
+      }
+      return { ok: true, kind: "screen", action, detail: saved };
+    } catch (e) {
+      return { ok: false, kind: "screen", action, detail: `I couldn't find a place called "${args.place}" — ask them to say the city again.` };
+    }
+  }
+  if (action === "show_panel") {
+    if (isPersonName(args.place)) delete args.place;
+    const r = await showPanel(args.panel, { place: args.place, topic: args.topic, when: args.when }, byEntity || "agent");
+    return { ...r, kind: "screen", action, speech: r.detail };
+  }
   if (action === "move_panel") {
     const r = movePanel(args, byEntity);
     return { ...r, kind: "screen", action, speech: r.detail };
@@ -712,7 +783,7 @@ const availableTools = [
   {
     name: "render_html_file",
     description:
-      "Render a spatial panel. Prefer panel= preset (OOP widgets: weather|news|stats|help|calendar|clock|notes). Same panel kind replaces itself — no duplicates/overlap. Default layout=arc.",
+      "Render a spatial panel: your own html_file, or panel= preset (weather|news|stats|calendar|notes|clock|help) which the backend fills with live data (place / topic / when args). Same panel kind replaces itself. Default layout=arc.",
     parameters: {
       html_file: { type: "string" },
       title: { type: "string" },
@@ -981,10 +1052,6 @@ function sendToClient(ws, message) {
   if (ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify(message));
   }
-}
-
-function mockParagraphHtml() {
-  return panelHtml("weather");
 }
 
 function readJsonBody(req) {
@@ -1293,16 +1360,14 @@ const server = http.createServer(async (req, res) => {
     const args = { ...(body.args || {}) };
     if (body.name === "render_html_file") {
       if (args.panel) {
-        const html = panelHtml(String(args.panel));
-        if (html) {
-          const w = createSpatialWidget(String(args.panel));
-          args.html_file = html;
-          args.title = args.title || w?.title || String(args.panel).toUpperCase();
-          args.widget_key = args.widget_key || w?.kind || String(args.panel);
-        }
-      } else if (!args.html_file) {
-        args.html_file = mockParagraphHtml();
-        args.title = args.title || "Weather";
+        // presets always carry real data
+        const r = await showPanel(String(args.panel), { place: args.place, topic: args.topic, when: args.when, title: args.title, layout: args.layout }, entityId);
+        json(res, r.ok ? 200 : r.status || 502, { ...r, entity_id: entityId, tool: body.name });
+        return;
+      }
+      if (!args.html_file) {
+        json(res, 400, { error: "render_html_file needs html_file (your own HTML) or panel (" + PANEL_KINDS.join("|") + ")" });
+        return;
       }
     }
     // Screen state is backend-owned: apply here, then push to every display
@@ -1348,6 +1413,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (serveFrontend(req, res, url.pathname)) return;
   json(res, 404, { error: "not found" });
 });
 
@@ -1514,6 +1580,7 @@ wss.on("connection", (ws) => {
 if (require.main === module) {
   server.listen(PORT, () => {
     console.log(`[World] HTTP + WebSocket on http://localhost:${PORT}`);
+    if (frontendBuilt()) console.log(`[World] App (built frontend) on http://localhost:${PORT}/`);
     console.log(`[World] Agent API: GET /world  GET|PATCH /site  GET /faces  POST /tool  WS /ws  WS /vision/ws`);
     console.log(`[World] Voice: POST /voice/elevenlabs/signed-url  WS /voice/openai`);
   });

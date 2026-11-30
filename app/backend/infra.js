@@ -160,6 +160,43 @@ async function weather(placeName, { signal } = {}) {
 }
 
 /** What's configured (for /infra and logs) */
+const newsCache = new Map(); // url → { t, xml }
+
+/** Current headlines (optionally on a topic) from the "news" capability's RSS provider */
+async function news({ topic = "", limit = 6, signal } = {}) {
+  const { provider } = resolve("news");
+  if (provider.kind !== "rss") throw new Error(`news: provider kind "${provider.kind}" not supported`);
+  const timeout = AbortSignal.timeout(15000);
+  const q = new URLSearchParams(provider.params || {});
+  if (topic) q.set("q", topic);
+  const url = `${provider.url}${topic ? "/search" : ""}?${q}`;
+  const hit = newsCache.get(url);
+  let xml;
+  if (hit && Date.now() - hit.t < 5 * 60000) xml = hit.xml;
+  else {
+    const res = await fetch(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+    if (!res.ok) {
+      if (hit) xml = hit.xml; // feed busy: the last real copy (< ~hour) beats nothing
+      else throw new Error(res.status === 429 ? "the news feed is rate-limiting us — try again in a minute" : `news ${res.status}`);
+    } else {
+      xml = await res.text();
+      newsCache.set(url, { t: Date.now(), xml });
+    }
+  }
+  const tag = (s, t) => {
+    const m = s.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`));
+    return m ? m[1].replace(/<!\[CDATA\[|\]\]>/g, "").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').trim() : "";
+  };
+  const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, limit).map(([, s]) => {
+    const source = tag(s, "source");
+    let title = tag(s, "title");
+    if (source && title.endsWith(` - ${source}`)) title = title.slice(0, -(source.length + 3));
+    return { title, source, published: tag(s, "pubDate"), link: tag(s, "link") };
+  });
+  if (!items.length) throw new Error("no headlines came back");
+  return { topic: topic || null, items, source: "Google News" };
+}
+
 function describe() {
   const cfg = config();
   return Object.fromEntries(
@@ -167,4 +204,4 @@ function describe() {
   );
 }
 
-module.exports = { embedText, embeddingDim, transcribe, writeJson, callJson, weather, describe, resolve };
+module.exports = { embedText, embeddingDim, transcribe, writeJson, callJson, weather, news, describe, resolve };

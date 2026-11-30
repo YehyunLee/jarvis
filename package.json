@@ -2,10 +2,9 @@
   "name": "jarvis",
   "private": true,
   "scripts": {
-    "dev": "npm --prefix app/frontend run dev",
-    "dev:client": "npm --prefix app/frontend run dev:client",
-    "dev:server": "npm --prefix app/backend run dev",
-    "build": "npm --prefix app/frontend run build",
-    "dev:https": "JARVIS_HTTPS=1 npm --prefix app/frontend run dev"
+    "start": "node start.js",
+    "dev": "node start.js --dev",
+    "dev:https": "node start.js --https",
+    "build": "npm --prefix app/frontend run build"
   }
 }
