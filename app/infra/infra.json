@@ -1,10 +1,10 @@
 {
-  "_about": "INFRA layer \u2014 which model does each capability, and which PROVIDER supplies it. Separate from the AGENT layer (personality: app/agents/*.soul.json) and from conversation providers (ElevenLabs/OpenAI/Gemini voice). Infra depends on providers: change a capability's provider/model here, no code changes.",
+  "_about": "INFRA layer — which model does each capability, and which PROVIDER supplies it. Separate from the AGENT layer (personality: app/agents/*.soul.json) and from conversation providers (ElevenLabs/OpenAI/Gemini voice). Infra depends on providers: change a capability's provider/model here, no code changes.",
   "providers": {
     "local_python": {
       "kind": "pipe",
       "script": "app/vision-yolo/pipe_worker.py",
-      "about": "app/vision-yolo \u2014 model inference on this machine, run by the backend as a private child process over pipes (no port). For a model box on the network use kind http + url"
+      "about": "app/vision-yolo — model inference on this machine, run by the backend as a private child process over pipes (no port). For a model box on the network use kind http + url"
     },
     "ollama": {
       "kind": "ollama",
@@ -22,7 +22,7 @@
       "kind": "playwright",
       "chromium": "auto",
       "profile_dir": "backend/data/browser-profile",
-      "about": "a real Chromium on this machine driven by Playwright (backend/web-agent.js) \u2014 its own profile, never touches your own browser"
+      "about": "a real Chromium on this machine driven by Playwright (backend/web-agent.js) — its own profile, never touches your own browser"
     },
     "google_news_rss": {
       "kind": "rss",
@@ -63,7 +63,7 @@
       "model": "gemma4:12b",
       "think": true,
       "timeout_ms": 180000,
-      "about": "background thinking for the 'think' program \u2014 can reason at length, nobody is waiting on it word by word"
+      "about": "background thinking for the 'think' program — can reason at length, nobody is waiting on it word by word"
     },
     "browser_agent": {
       "provider": "electron_desktop",
@@ -100,6 +100,13 @@
       "provider": "google_news_rss",
       "model": "google news top stories",
       "about": "current headlines, optionally on a topic"
+    },
+    "text_chat": {
+      "provider": "ollama",
+      "model": "gemma4:12b",
+      "think": false,
+      "timeout_ms": 120000,
+      "about": "the Text channel — typed chat goes straight to this LLM (no voice session); persona comes from the agent file"
     }
   }
 }

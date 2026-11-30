@@ -349,7 +349,7 @@ function sessionScreen(prev, next) {
 }
 const wakeStream = attachActivation(activation);
 
-const { soulPath, agentName } = require("./agent"); // the active agent's file (agents/index.json)
+const { soulPath, agentName, soul: agentSoul } = require("./agent"); // the active agent's file (agents/index.json)
 /** First thing she says after a wake — warm and personal for her person, friendly for others */
 function wakeGreeting(person) {
   let soul = {};
@@ -379,8 +379,10 @@ function currentVoiceProfile() {
   return voiceProfile({ mood: mood.snapshot().mood, people });
 }
 
+const visionOn = () => world.getUi()?.settings?.vision_channel !== false;
 const visionGateway = attachVisionGateway({
   identity: faces,
+  enabled: visionOn,
   onFaces: (inView) => {
     world.setTelemetry({ faces: inView }, "vision");
     cortex.observe(inView);
@@ -416,6 +418,7 @@ function lookResult() {
  */
 const VISION_ACTIONS = {
   look() {
+    if (!visionOn()) return { ok: false, detail: "My vision channel is switched off in Settings, so I can't see right now." };
     const r = lookResult();
     return { ok: true, detail: r.text, people: r.people, objects: r.objects };
   },
@@ -728,6 +731,37 @@ function showPeopleOnHud(action, r, byEntity) {
  * code_act — the agent's single action tool. Backend resolves what the user
  * said into an action and does it. Metrics keep their widget payload.
  */
+/**
+ * Text channel — one typed turn. Same Agent (persona from the agent file), same
+ * knowledge of who's here (Vision / Voice), answered by the text_chat LLM in
+ * infra. Each turn is remembered like anything else she hears.
+ */
+async function textTurn(text, history) {
+  text = text.replace(/\s+/g, " ").trim().slice(0, 4000);
+  if (!text) return { ok: false, error: "empty" };
+  if (world.getUi()?.settings?.text_channel === false) {
+    return { ok: false, error: "The Text channel is switched off in Settings." };
+  }
+  const s = agentSoul();
+  const who = voices.currentSpeaker() || (visionOn() ? faces.currentPerson() : null);
+  const m = who ? faces.memoryOf(who) : null;
+  const here = visionOn() ? cortex.snapshot().text : "Your vision channel is off — you can't see right now.";
+  const system = [
+    String(s.soul?.system_prompt || `You are ${agentName()}.`).trim(),
+    `This is the TEXT channel: the person is typing to you in the chat, not speaking. Reply in plain written text — no stage directions, no [voice cues].`,
+    `[Context] ${cortex.roster()} ${here}${m?.name ? ` The person typing is most likely ${describePerson(m)}.` : ""}`,
+  ].join("\n\n");
+  const past = (Array.isArray(history) ? history : [])
+    .slice(-16)
+    .filter((h) => h && (h.role === "user" || h.role === "assistant") && typeof h.text === "string" && h.text.trim())
+    .map((h) => ({ role: h.role, content: h.text.slice(0, 4000) }));
+  const t0 = Date.now();
+  const reply = await infra.chat("text_chat", [{ role: "system", content: system }, ...past, { role: "user", content: text }]);
+  console.log(`[Text] ${m?.name || "someone"}: ${text.slice(0, 60)} → ${reply.length} chars in ${Date.now() - t0} ms`);
+  memory.addHeard(who?.uid, text, "text");
+  return { ok: true, text: reply || "…" };
+}
+
 /** A preset panel with REAL data (panel-data.js), pushed to every display */
 async function showPanel(kind, opts = {}, byEntity = "agent") {
   const key = String(kind || "").toLowerCase();
@@ -1589,6 +1623,16 @@ wss.on("connection", (ws) => {
       }
 
       // "/?wake=1" (phone shortcut) or a wake button — backend decides
+      // Text channel: typed chat → the text_chat LLM directly (no voice session)
+      if (message.type === "text_turn") {
+        const id = message.id;
+        void textTurn(String(message.text || ""), message.history).then(
+          (r) => sendToClient(ws, { type: "text_reply", id, ...r }),
+          (e) => sendToClient(ws, { type: "text_reply", id, ok: false, error: String(e?.message || e) })
+        );
+        return;
+      }
+
       if (message.type === "wake_request") {
         void activation.trigger(String(message.source || "link").slice(0, 16));
         return;
@@ -1605,7 +1649,8 @@ wss.on("connection", (ws) => {
           : inView.has(sp.uid)
             ? ` [Voice] ${sp.name} is the one who just woke you.`
             : ` [Voice] ${describePerson(faces.memoryOf(sp), " is the one who just woke you — you know their voice")}.`;
-        const text = `[Vision] ${cortex.roster()} ${snap.text}${voiceLine}${moodLine}`;
+        const seen = visionOn() ? snap.text : "Your vision channel is switched off — you can't see anyone right now; go by voice and what you're told.";
+        const text = `[Vision] ${cortex.roster()} ${seen}${voiceLine}${moodLine}`;
         sendToClient(ws, { type: "vision_context", event: "snapshot", text, at: Date.now() });
         return;
       }

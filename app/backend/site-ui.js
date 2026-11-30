@@ -74,7 +74,7 @@ function defaultUi() {
       height: 0,
     },
     /** emotion_reading: may JARVIS read face + voice for mood (off → it senses nothing) */
-    settings: { layout_mode: "free", text_scale: 1, emotion_reading: true, look_to_talk: true, voice_channel: true, home_place: null },
+    settings: { layout_mode: "free", text_scale: 1, emotion_reading: true, look_to_talk: true, voice_channel: true, vision_channel: true, text_channel: true, home_place: null },
     rev: 0,
   };
 }
@@ -228,6 +228,10 @@ function applyUiPatch(current, patch = {}) {
     if (ltt !== undefined) ui.settings.look_to_talk = ltt;
     const va = toBool(s.voice_channel);
     if (va !== undefined) ui.settings.voice_channel = va;
+    const vi = toBool(s.vision_channel);
+    if (vi !== undefined) ui.settings.vision_channel = vi;
+    const tx = toBool(s.text_channel);
+    if (tx !== undefined) ui.settings.text_channel = tx;
     if (s.home_place === null || typeof s.home_place === "string") ui.settings.home_place = String(s.home_place || "").trim().slice(0, 80) || null;
   }
 

@@ -120,6 +120,23 @@ async function writeJson(capability, { system, user, temperature = 0.2, signal }
   throw new Error(`${capability}: provider kind "${provider.kind}" not supported`);
 }
 
+/** A plain chat turn: messages [{role, content}] → the model's reply text */
+async function chat(capability, messages, { temperature = 0.7, signal } = {}) {
+  const { cap, provider, url } = resolve(capability);
+  const timeout = AbortSignal.timeout(Number(cap.timeout_ms) || 120000);
+  if (provider.kind === "ollama") {
+    const res = await fetch(`${url}/api/chat`, {
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: cap.model, stream: false, think: cap.think === true, options: { temperature }, messages }),
+    });
+    if (!res.ok) throw new Error(`${capability}: ${provider.kind} ${res.status}`);
+    return String((await res.json()).message?.content || "").trim();
+  }
+  throw new Error(`${capability}: provider kind "${provider.kind}" not supported`);
+}
+
 /** Call an HTTP capability's endpoint with a JSON body (e.g. browser_agent) */
 async function callJson(capability, body, { signal } = {}) {
   const { cap, provider, url } = resolve(capability);
@@ -217,4 +234,4 @@ function describe() {
   );
 }
 
-module.exports = { provider, embedText, embeddingDim, transcribe, writeJson, callJson, weather, news, describe, resolve };
+module.exports = { provider, embedText, embeddingDim, transcribe, writeJson, chat, callJson, weather, news, describe, resolve };

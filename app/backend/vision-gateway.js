@@ -13,7 +13,7 @@ const WebSocket = require("ws");
 const { modelSocket } = require("./model-pipe");
 const MAX_INFLIGHT = 8;
 
-function attachVisionGateway({ identity, onFaces }) {
+function attachVisionGateway({ identity, onFaces, enabled = () => true }) {
   const wss = new WebSocket.Server({ noServer: true });
 
   wss.on("connection", (client) => {
@@ -27,6 +27,14 @@ function attachVisionGateway({ identity, onFaces }) {
     };
 
     client.on("message", (data, isBinary) => {
+      // Vision channel switched off: frames stop here — no models, no identity.
+      // Answer each frame with "nothing seen" so the display keeps its rhythm.
+      if (!enabled()) {
+        inflight.length = 0;
+        onFaces?.(identity.inView()); // tracks age out → cards and "who's here" clear
+        if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify({ type: "focus", mode: "off", detections: [], focus: null, vision_off: true }));
+        return;
+      }
       if (isBinary) {
         inflight.push(Buffer.from(data));
       } else {

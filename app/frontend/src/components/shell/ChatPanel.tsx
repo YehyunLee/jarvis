@@ -16,6 +16,7 @@ import {
 import "./chat-panel.scss";
 import { agentAddressName } from "../../lib/agent-soul";
 import { stripVoiceCues } from "../../lib/hud-bus";
+import { agentWSClient } from "../../lib/agent-ws-client";
 
 export type ChatPanelProps = {
   onClose?: () => void;
@@ -52,7 +53,7 @@ export function ChatPanel({ onClose, compact = false }: ChatPanelProps) {
   const seenRef = useRef<Set<string>>(new Set());
   const activeIdRef = useRef(activeId);
   activeIdRef.current = activeId;
-  const { connected, connecting, connect, sendText } = useVoiceAgent();
+  const { connected, connecting } = useVoiceAgent(); // voice status only — typed chat is its own channel
 
   const active = sessions.find((s) => s.id === activeId) ?? sessions[0];
   const messages = active?.messages ?? [];
@@ -96,17 +97,18 @@ export function ChatPanel({ onClose, compact = false }: ChatPanelProps) {
 
   const submitText = async () => {
     const text = draft.trim();
-    if (!text || connecting) return;
+    if (!text || awaitingReply) return;
     setSendHint(null);
+    const sessionId = activeIdRef.current;
+    // the conversation so far, for the text model (oldest first)
+    const history = messages
+      .filter((m) => m.role === "user" || m.role === "assistant")
+      .slice(-16)
+      .map((m) => ({ role: m.role as "user" | "assistant", text: m.text }));
 
     const localId = `local_${Date.now()}`;
     seenRef.current.add(localId);
-    appendMessage({
-      id: localId,
-      t: Date.now(),
-      role: "user",
-      text,
-    });
+    appendMessage({ id: localId, t: Date.now(), role: "user", text }, sessionId);
     setDraft("");
     setAwaitingReply(true);
     requestAnimationFrame(() => {
@@ -114,21 +116,15 @@ export function ChatPanel({ onClose, compact = false }: ChatPanelProps) {
       inputRef.current?.focus();
     });
 
-    try {
-      if (!connected) {
-        setSendHint("Connecting…");
-        await connect();
-      }
-      const ok = sendText(text);
-      if (!ok) {
-        setAwaitingReply(false);
-        setSendHint("Agent not ready — wake Jarvis from the HUD orb");
-      } else {
-        setSendHint(null);
-      }
-    } catch {
-      setAwaitingReply(false);
-      setSendHint("Send failed — try again");
+    // Text channel → the text LLM directly; no voice session involved
+    const r = await agentWSClient.textTurn(text, history);
+    setAwaitingReply(false);
+    if (r.ok && r.text) {
+      const replyId = `text_${Date.now()}`;
+      seenRef.current.add(replyId);
+      appendMessage({ id: replyId, t: Date.now(), role: "assistant", text: r.text }, sessionId);
+    } else {
+      setSendHint(r.error || "No reply — try again");
     }
   };
 
@@ -305,16 +301,16 @@ export function ChatPanel({ onClose, compact = false }: ChatPanelProps) {
           </div>
           <div
             className={`jarvis-chat-status${connected ? " is-live" : ""}`}
-            title={connected ? "Agent connected" : "Offline"}
+            title={connected ? "Voice session live — typed messages still go to the Text channel" : "Text channel — typed messages go straight to the language model"}
           >
-            {connecting ? "Connecting…" : connected ? "Live" : "Offline"}
+            {connecting ? "Voice connecting…" : connected ? "Voice live" : "Text"}
           </div>
         </header>
 
         <div className="jarvis-chat-transcript" ref={listRef}>
           {messages.length === 0 && !awaitingReply ? (
             <div className="jarvis-chat-empty">
-              <p>Message Jarvis</p>
+              <p>Message {agentAddressName()}</p>
               <span>Type below — replies show as a back-and-forth thread</span>
             </div>
           ) : (

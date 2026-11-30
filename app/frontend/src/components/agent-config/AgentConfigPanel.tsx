@@ -211,8 +211,24 @@ export function AgentConfigPanel({ onBack, provider, onProviderChange, credentia
                     ))}
                   </div>
                 </Row>
-                <Row q={q} title="Vision" desc={`What ${name} sees — faces, who's here, person cards. Always on (no switch yet).`} />
-                <Row q={q} title="Text" desc={`Typed chat with ${name}. Always on (no switch yet).`} />
+                <Row q={q} title="Vision" desc={`What ${name} sees — faces, who's here, person cards. Off: camera frames stop at the backend; she can't see.`}>
+                  <div className="cs-seg">
+                    {[true, false].map((on) => (
+                      <button key={String(on)} type="button" className={(channels.vision_channel !== false) === on ? "on" : ""} onClick={() => setChannel("vision_channel", on)}>
+                        {on ? "On" : "Off"}
+                      </button>
+                    ))}
+                  </div>
+                </Row>
+                <Row q={q} title="Text" desc={`Typed chat with ${name} — goes straight to the language model (Infra: text_chat), no voice session needed.`}>
+                  <div className="cs-seg">
+                    {[true, false].map((on) => (
+                      <button key={String(on)} type="button" className={(channels.text_channel !== false) === on ? "on" : ""} onClick={() => setChannel("text_channel", on)}>
+                        {on ? "On" : "Off"}
+                      </button>
+                    ))}
+                  </div>
+                </Row>
               </>
             )}
             {section(

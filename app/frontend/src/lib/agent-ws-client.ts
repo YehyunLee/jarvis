@@ -103,12 +103,14 @@ export type SiteSnapshot = {
   };
 };
 type SiteListener = (site: SiteSnapshot) => void;
+export type TextReply = { ok: boolean; text: string; error?: string };
 
 export class AgentWSClient {
   private ws: WebSocket | null = null;
   private url: string;
   private reconnectAttempts = 0;
   private siteListeners = new Set<SiteListener>();
+  private textTurns = new Map<string, (r: TextReply) => void>();
   private visionListeners = new Set<(ctx: VisionContext) => void>();
   private userTurnListeners = new Set<(turn: UserTurn) => void>();
   private taskResultListeners = new Set<(r: TaskResult) => void>();
@@ -222,6 +224,15 @@ export class AgentWSClient {
       return;
     }
 
+    if (message.type === "text_reply" && typeof message.id === "string") {
+      const pending = this.textTurns.get(message.id);
+      if (pending) {
+        this.textTurns.delete(message.id);
+        pending({ ok: !!message.ok, text: typeof message.text === "string" ? message.text : "", error: message.error });
+      }
+      return;
+    }
+
     if (message.type === "site_state" && message.ui && message.hud) {
       this.site = { hud: message.hud, ui: message.ui };
       for (const listener of this.siteListeners) listener(this.site);
@@ -292,6 +303,24 @@ export class AgentWSClient {
   }
 
   /** Ask the backend to change the screen (user click / drag / key) */
+  /**
+   * Text channel: one typed turn, answered by the backend's text LLM (no voice
+   * session needed). history = earlier chat lines, oldest first.
+   */
+  textTurn(text: string, history: { role: "user" | "assistant"; text: string }[] = []): Promise<TextReply> {
+    const id = `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        if (this.textTurns.delete(id)) resolve({ ok: false, text: "", error: "No reply — is the backend running?" });
+      }, 150000);
+      this.textTurns.set(id, (r) => {
+        clearTimeout(timer);
+        resolve(r);
+      });
+      this.send({ type: "text_turn", id, text, history });
+    });
+  }
+
   sendUiPatch(patch: Record<string, unknown>) {
     this.send({ type: "ui_patch", patch });
   }
